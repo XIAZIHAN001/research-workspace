@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
+import { altArrowLabel, modKeyLabel } from '../../services/desktop/platform';
 import type {
   Annotation,
   AnnotationEdit,
@@ -1337,7 +1338,7 @@ export function ReaderView({
                 type="button"
                 className="icon-btn"
                 aria-label="回到上一个阅读位置"
-                title="上一个位置（Alt+←）"
+                title={`上一个位置（${altArrowLabel('←')}）`}
                 disabled={!canBack}
                 onClick={goBack}
               >
@@ -1347,7 +1348,7 @@ export function ReaderView({
                 type="button"
                 className="icon-btn"
                 aria-label="前往下一个阅读位置"
-                title="下一个位置（Alt+→）"
+                title={`下一个位置（${altArrowLabel('→')}）`}
                 disabled={!canForward}
                 onClick={goForward}
               >
@@ -1362,7 +1363,7 @@ export function ReaderView({
             type="button"
             className="icon-btn"
             aria-label="查找"
-            title="查找（Ctrl+F）"
+            title={`查找（${modKeyLabel()}F）`}
             aria-pressed={findOpen}
             disabled={state.status !== 'ready'}
             onClick={() => {

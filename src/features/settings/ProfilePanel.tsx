@@ -4,6 +4,7 @@ import type { useAvatar } from '../home/useAvatar';
 import { clearRecoveryCopies } from '../../services/recoveryCleanup';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { formatBytes } from '../../ui/format';
+import { altKeyLabel, isMacOS, modKeyLabel } from '../../services/desktop/platform';
 import { PROFILE_NAME_MAX } from './useProfileName';
 
 interface ProfilePanelProps {
@@ -14,15 +15,24 @@ interface ProfilePanelProps {
   avatar: ReturnType<typeof useAvatar>;
 }
 
-const SHORTCUTS: readonly { keys: string; action: string }[] = [
-  { keys: 'Ctrl / Cmd + K', action: '全局检索' },
-  { keys: 'Ctrl / Cmd + F', action: '在论文内查找' },
-  { keys: 'Enter / Shift + Enter', action: '下一个 / 上一个查找结果' },
-  { keys: 'Esc', action: '关闭查找或对话框' },
-  { keys: 'Alt + ← / →', action: '回到上一个 / 下一个阅读位置' },
-  { keys: '页码框 Enter', action: '跳到输入的页' },
-  { keys: '分隔条 ← / →', action: '调整侧栏与面板宽度' },
-];
+// macOS 适配：快捷键说明按平台显示 ⌘ / ⌥；其余平台的文案与原来逐字一致。
+function shortcutList(): readonly { keys: string; action: string }[] {
+  const mac = isMacOS();
+  const mod = modKeyLabel();
+  const alt = altKeyLabel();
+  return [
+    { keys: mac ? `${mod} K` : 'Ctrl / Cmd + K', action: '全局检索' },
+    { keys: mac ? `${mod} F` : 'Ctrl / Cmd + F', action: '在论文内查找' },
+    { keys: 'Enter / Shift + Enter', action: '下一个 / 上一个查找结果' },
+    { keys: 'Esc', action: '关闭查找或对话框' },
+    {
+      keys: mac ? `${alt}← / ${alt}→` : 'Alt + ← / →',
+      action: '回到上一个 / 下一个阅读位置',
+    },
+    { keys: '页码框 Enter', action: '跳到输入的页' },
+    { keys: '分隔条 ← / →', action: '调整侧栏与面板宽度' },
+  ];
+}
 
 /**
  * Settings › Profile: the reader's own name, the app's version, and what is on this machine.
@@ -168,7 +178,7 @@ export function ProfilePanel({ name, onName, stats, avatar }: ProfilePanelProps)
       <div className="settings-section">
         <h3 className="settings-section-title">快捷键</h3>
         <dl className="shortcut-list">
-          {SHORTCUTS.map((shortcut) => (
+          {shortcutList().map((shortcut) => (
             <div key={shortcut.keys} className="shortcut-row">
               <dt>{shortcut.keys}</dt>
               <dd>{shortcut.action}</dd>

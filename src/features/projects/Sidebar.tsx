@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useMemo } from 'react';
 import type { Project } from '../../domain/project';
+import { modKeyLabel } from '../../services/desktop/platform';
 import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from '../../app/config';
 import { AvatarPicker } from '../home/AvatarPicker';
 import type { useAvatar } from '../home/useAvatar';
@@ -121,7 +122,7 @@ export function Sidebar(props: SidebarProps) {
         >
           <Search size={15} aria-hidden="true" />
           <span>全局检索</span>
-          <kbd className="sidebar-kbd">Ctrl K</kbd>
+          <kbd className="sidebar-kbd">{modKeyLabel()} K</kbd>
         </button>
 
         <button

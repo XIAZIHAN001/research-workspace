@@ -1,5 +1,6 @@
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
+import { altArrowLabel, modKeyLabel } from '../../services/desktop/platform';
 import { PAPER_MODE_LABEL, type PaperMode } from './paperTheme';
 
 const PAPER_MODES: readonly PaperMode[] = ['auto', 'original', 'warm', 'dark'];
@@ -91,7 +92,7 @@ export function ReaderMoreMenu({
             }}
           >
             上一个阅读位置
-            <span className="reader-more__key">Alt+←</span>
+            <span className="reader-more__key">{altArrowLabel('←')}</span>
           </button>
           <button
             type="button"
@@ -103,7 +104,7 @@ export function ReaderMoreMenu({
             }}
           >
             下一个阅读位置
-            <span className="reader-more__key">Alt+→</span>
+            <span className="reader-more__key">{altArrowLabel('→')}</span>
           </button>
           <button
             type="button"
@@ -114,7 +115,7 @@ export function ReaderMoreMenu({
             }}
           >
             {findOpen ? '关闭查找' : '查找'}
-            <span className="reader-more__key">Ctrl+F</span>
+            <span className="reader-more__key">{modKeyLabel()}F</span>
           </button>
           <p className="reader-more__label">纸张模式</p>
           {PAPER_MODES.map((mode) => (
