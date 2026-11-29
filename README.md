@@ -30,7 +30,7 @@
 | ------------ | ----------------------------------------------------------------- |
 | 前端         | React 19、TypeScript 6、Vite 8、PDF.js 6、KaTeX、lucide-react     |
 | 本地 AI 服务 | Node.js（`server/`，原生 `http`，无框架）                         |
-| 桌面壳       | Tauri 2、Rust、NSIS                                               |
+| 桌面壳       | Tauri 2、Rust、NSIS；macOS：.app / WKWebView                      |
 | 测试与质量   | Vitest、Testing Library、ESLint、Prettier、Playwright（验收脚本） |
 
 ## 架构
@@ -62,6 +62,7 @@
 - Node.js **22.13+**
 - 桌面开发/打包额外需要：Rust stable 工具链、WebView2 Runtime、Tauri 的 Windows 构建依赖
 - Windows 安装包使用 NSIS
+- macOS 开发/打包额外需要：macOS **14.4+**、Xcode Command Line Tools、Rust stable 工具链；目前只构建 Apple Silicon 版本
 
 ### 浏览器开发
 
@@ -86,6 +87,10 @@ npm run desktop:build
 ```
 
 产物位于 `src-tauri/target/release/bundle/nsis/`。安装包按当前用户安装，并内置 WebView2 引导程序。
+
+macOS 上同样运行 `npm run desktop:build`，产物是 `src-tauri/target/release/bundle/macos/Research Workspace.app`。
+macOS 配置在 `src-tauri/tauri.macos.conf.json`，只在 macOS 构建时合并；默认只打 `.app`，
+需要 `.dmg` 时手动运行 `npm run desktop:build -- --bundles dmg`。当前版本未签名、未公证。
 
 ### 质量门禁
 
@@ -123,8 +128,8 @@ AI_PROVIDER=deepseek AI_API_KEY=sk-… npm run ai:serve
 也可以先保存密钥再点“获取可用模型”，由 Rust 通过 `GET {API 地址}/models` 读取该账号
 实际可用的模型列表。保存后会重启 sidecar。
 
-Key 按供应商分别写入系统凭据存储（Windows Credential Manager），前端之后只能读到
-“这个供应商是否已配置”，没有任何接口可以取回明文。
+Key 按供应商分别写入系统凭据存储（Windows Credential Manager；macOS 为登录钥匙串），
+前端之后只能读到“这个供应商是否已配置”，没有任何接口可以取回明文。
 
 思考强度只对 DeepSeek 显示（`none` / `low` / `high` / `max`）；其他供应商按标准
 OpenAI 兼容协议发送请求，不携带 DeepSeek 专有字段。设置页还可以配置请求数、
@@ -146,6 +151,15 @@ OpenAI 兼容协议发送请求，不携带 DeepSeek 专有字段。设置页还
 - PDF 原始字节保存在 IndexedDB。
 - 备份与恢复在应用内完成；恢复前会展示将发生的变化。
 - 卸载应用不会自动删除 WebView 数据目录；需要彻底清理时请手动删除对应应用数据目录。
+- macOS 的数据位置：`~/Library/WebKit/com.researchworkspace.desktop`（LocalStorage、IndexedDB）与
+  `~/Library/Application Support/com.researchworkspace.desktop`（偏好文件）。卸载同样不会删除它们。
+
+### macOS 已知限制
+
+- 开发构建使用 ad-hoc 签名，钥匙串条目的访问控制绑定签名；每次重新编译后系统可能重新询问是否允许访问，这是预期行为。
+- 原生 Overlay 标题栏在窗口失焦时，点击标题区不能拖动窗口；拖动条本身不受影响。
+- 目前只支持 Apple Silicon，未签名、未公证；分发给他人前需要自行签名并处理 node 的 JIT entitlement。
+- 关窗口只是隐藏，应用和本地 AI 服务继续运行；用 Cmd+Q 才会真正退出。
 
 ## 目录结构
 
