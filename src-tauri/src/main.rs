@@ -1356,13 +1356,26 @@ fn main() {
                 tauri::WebviewUrl::App("index.html".into()),
             )
             .title("Research Workspace")
-            // No native title bar: the page draws its own strip with the window controls
-            // (see `WindowBar.tsx`). Resizing and window dragging still work — Tao hit-tests
-            // the undecorated frame, and the strip is a drag region.
+            // macOS 适配：macOS 走系统原生标题栏（Overlay），保留原生红黄绿与圆角，
+            // 页面只负责画拖动条；其余平台仍关掉原生标题栏、由页面自绘窗口按钮
+            // （见 `WindowBar.tsx`）。缩放与拖动仍然可用——tao 会对无边框窗口做命中测试，
+            // 拖动条本身也是 drag region。
             .decorations(false)
             .inner_size(1280.0, 860.0)
             .min_inner_size(960.0, 640.0)
             .center();
+
+            #[cfg(target_os = "macos")]
+            {
+                // macOS 适配：内容延伸到标题栏之下（Overlay），隐藏标题文字，并把红黄绿
+                // 下移到 34px 拖动条的中间。18/20 是起点，按实际截图微调。
+                // 不启用 macos-private-api，也不设 transparent。
+                builder = builder
+                    .decorations(true)
+                    .title_bar_style(tauri::TitleBarStyle::Overlay)
+                    .hidden_title(true)
+                    .traffic_light_position(tauri::LogicalPosition::new(18.0, 20.0));
+            }
 
             // Pin WebView2's user data (LocalStorage, IndexedDB, cache) to a stable path
             // under the application identifier. Without this the folder would follow the
