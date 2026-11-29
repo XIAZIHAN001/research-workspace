@@ -82,15 +82,15 @@ T4 复现说明：
 
 ## 5. 打包与图标（T6）
 
-| 检查项                                  | 结果   | 证据 / 说明                                                                                                                               |
-| --------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `LSMinimumSystemVersion` 为 14.4        | 通过   | `PlistBuddy` 读取：`14.4`                                                                                                                 |
-| Bundle identifier 未改动                | 通过   | `PlistBuddy` 读取：`com.researchworkspace.desktop`                                                                                        |
-| macOS 图标已打入包内                    | 通过   | `Contents/Resources/icon.icns`，1,678,909 字节；生成脚本已检查四角 alpha 为 0                                                             |
-| Dock 图标大小与系统应用一致、圆角未截断 | 通过   | Dock AX：Research Workspace 为 48×64，与相邻应用完全一致；[08-dock-icons-macos.png](./screenshots/08-dock-icons-macos.png) 目测圆角未截断 |
-| Finder 中的图标显示                     | 未验证 | 未在 Finder 中单独目测；bundle 使用同一份 `icon.icns`                                                                                     |
-| 内置 node 可执行位                      | 通过   | `Contents/Resources/sidecar/rw-node.exe` 权限 `-rwxr-xr-x`                                                                                |
-| `codesign -dv` 可读                     | 通过   | 输出 `Signature=adhoc`、`Format=app bundle with Mach-O thin (arm64)`                                                                      |
+| 检查项                                  | 结果 | 证据 / 说明                                                                                                                                                                         |
+| --------------------------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LSMinimumSystemVersion` 为 14.4        | 通过 | `PlistBuddy` 读取：`14.4`                                                                                                                                                           |
+| Bundle identifier 未改动                | 通过 | `PlistBuddy` 读取：`com.researchworkspace.desktop`                                                                                                                                  |
+| macOS 图标已打入包内                    | 通过 | `Contents/Resources/icon.icns`，1,678,909 字节；生成脚本已检查四角 alpha 为 0                                                                                                       |
+| Dock 图标大小与系统应用一致、圆角未截断 | 通过 | Dock AX：Research Workspace 为 48×64，与相邻应用完全一致；[08-dock-icons-macos.png](./screenshots/08-dock-icons-macos.png) 目测圆角未截断                                           |
+| Finder 中的图标显示                     | 通过 | [09-finder-icons-macos.png](./screenshots/09-finder-icons-macos.png)：与 Finder、Safari、计算器同尺寸并排，留白与圆角观感一致，无放大或截断（通过符号链接对比，图标带快捷方式角标） |
+| 内置 node 可执行位                      | 通过 | `Contents/Resources/sidecar/rw-node.exe` 权限 `-rwxr-xr-x`                                                                                                                          |
+| `codesign -dv` 可读                     | 通过 | 输出 `Signature=adhoc`、`Format=app bundle with Mach-O thin (arm64)`                                                                                                                |
 
 ## 6. 阅读器回归
 
@@ -110,7 +110,6 @@ T4 复现说明：
 2. **已有数据**：确认现有 LocalStorage、IndexedDB 数据在新构建中仍可见（标识符与数据目录均未改动）。
 3. **Option+点绿色**：单独验证 Option+click 的缩放行为。
 4. **改动前 T4 复现**（可选）：如需补齐审查证据，可在 `main@71325f4` 的构建上点一次“导出备份”，确认文件是否缺失。
-5. **Finder 图标目测**：在 Finder 中确认应用图标与相邻系统应用观感一致。
 
 ## 8. 已知现象（不是缺陷）
 
