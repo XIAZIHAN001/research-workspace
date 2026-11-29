@@ -64,6 +64,7 @@ import { useSidebar } from './useSidebar';
 import { useLayoutPreset } from './useLayoutPreset';
 import { WindowBar } from './WindowBar';
 import { isDesktopApp } from '../services/desktop/aiService';
+import { isMacOS } from '../services/desktop/platform';
 
 interface AppProps {
   store: ProjectsStore;
@@ -194,6 +195,16 @@ export function App({
    * leaves the record untouched.
    */
   const titleRepairs = useRef(new Set<string>());
+  // macOS 适配：给根元素打平台标记。样式据此给原生红黄绿留出位置，并收起
+  // Windows 风格的自绘窗口按钮。浏览器里不渲染窗口条，因此不需要标记。
+  useEffect(() => {
+    if (!isDesktopApp() || !isMacOS()) return;
+    document.documentElement.dataset.platform = 'macos';
+    return () => {
+      delete document.documentElement.dataset.platform;
+    };
+  }, []);
+
   useEffect(() => {
     for (const paper of Object.values(papers)) {
       const pdf = paper.pdf;

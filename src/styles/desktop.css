@@ -393,3 +393,19 @@
   outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
+
+/*
+ * macOS 适配：macOS 使用系统原生红黄绿（Rust 侧 Overlay 标题栏），页面不再画右侧按钮。
+ * 左侧 78px 给红绿灯让位，高度与 Rust 端 traffic_light_position 对齐。
+ */
+html[data-platform='macos'] .window-bar {
+  justify-content: flex-start;
+  height: 34px;
+  padding-right: 0;
+  padding-left: 78px;
+}
+
+/* macOS 适配：系统全屏时红绿灯隐藏，拖动条一并收起。 */
+html[data-platform='macos'] .window-bar[data-fullscreen='true'] {
+  display: none;
+}

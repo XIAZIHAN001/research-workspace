@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Copy, Minus, Square, X } from 'lucide-react';
+import { isMacOS } from '../services/desktop/platform';
 
 /**
  * The window's own title bar.
@@ -10,12 +11,19 @@ import { Copy, Minus, Square, X } from 'lucide-react';
  * `data-tauri-drag-region` rather than by listening for pointer events, which is what also keeps
  * double-click-to-maximise and the Windows snap gestures working.
  *
+ * macOS 适配：macOS 上 Rust 端改为系统原生 Overlay 标题栏，红黄绿由系统绘制。页面只保留
+ * 一条拖动条，并在左侧留出红绿灯的位置；进入系统全屏时红绿灯隐藏，拖动条随之收起。
+ *
  * It is rendered only in the desktop shell; a browser has no window to control.
  */
 export function WindowBar() {
+  const macos = isMacOS();
   const [maximized, setMaximized] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
 
   useEffect(() => {
+    // Windows 分支：自绘的最大化按钮要跟随窗口状态。
+    if (macos) return;
     const appWindow = getCurrentWindow();
     let mounted = true;
     const sync = (): void => {
@@ -32,9 +40,39 @@ export function WindowBar() {
         unlisten();
       });
     };
-  }, []);
+  }, [macos]);
+
+  useEffect(() => {
+    // macOS 适配：系统全屏时红绿灯自动隐藏，拖动条也收起，避免留下 34px 空白。
+    if (!macos) return;
+    const appWindow = getCurrentWindow();
+    let mounted = true;
+    const sync = (): void => {
+      void appWindow.isFullscreen().then((value) => {
+        if (mounted) setFullscreen(value);
+      });
+    };
+    sync();
+    const pending = appWindow.onResized(sync);
+    return () => {
+      mounted = false;
+      void pending.then((unlisten) => {
+        unlisten();
+      });
+    };
+  }, [macos]);
 
   const toggleLabel = maximized ? '向下还原' : '最大化';
+
+  if (macos) {
+    return (
+      <div
+        className="window-bar"
+        data-tauri-drag-region="true"
+        data-fullscreen={fullscreen ? 'true' : 'false'}
+      />
+    );
+  }
 
   return (
     <div className="window-bar" data-tauri-drag-region="true">
