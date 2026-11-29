@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { AiSettingsPanel } from './AiSettingsPanel';
 
 const PROVIDERS = [
@@ -190,5 +190,30 @@ describe('AiSettingsPanel model controls', () => {
       { timeout: 5000 },
     );
     expect(model).toHaveValue('my-gateway/model-1');
+  });
+});
+
+describe('AiSettingsPanel credential copy', () => {
+  const originalUserAgent = navigator.userAgent;
+
+  afterEach(() => {
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value: originalUserAgent,
+    });
+  });
+
+  it('names the macOS keychain when the browser reports macOS', async () => {
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15',
+    });
+    getAiCredentialStatus.mockResolvedValue({ configured: true, error: null });
+
+    render(<AiSettingsPanel />);
+
+    expect(await screen.findByText(/保存在 macOS 钥匙串/)).toBeInTheDocument();
+    expect(screen.queryByText(/Windows 凭据管理器/)).not.toBeInTheDocument();
   });
 });

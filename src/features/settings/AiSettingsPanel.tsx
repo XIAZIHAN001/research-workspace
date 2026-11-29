@@ -34,6 +34,7 @@ import {
   type AiSettings,
   type DesktopAiStatus,
 } from '../../services/desktop/aiService';
+import { isMacOS } from '../../services/desktop/platform';
 
 type Note = { kind: 'success' | 'warning' | 'error'; text: string };
 
@@ -757,7 +758,9 @@ export function AiSettingsPanel() {
               ) : credentialReady ? (
                 <>
                   <ShieldCheck size={14} aria-hidden="true" /> {currentProviderLabel} 已配置：
-                  保存在 Windows 凭据管理器，应用无法读回明文。
+                  {isMacOS()
+                    ? '保存在 macOS 钥匙串，应用无法读回明文。'
+                    : '保存在 Windows 凭据管理器，应用无法读回明文。'}
                 </>
               ) : (
                 <>

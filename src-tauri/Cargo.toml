@@ -24,6 +24,10 @@ reqwest = { version = "0.12", features = ["json"] }
 # used here is four functions, and keeping it explicit makes the storage boundary auditable.
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Credentials"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# macOS 适配：登录钥匙串（generic password）。Cargo.lock 已含 3.7.0（reqwest 传递依赖）。
+security-framework = "3"
+
 [profile.release]
 codegen-units = 1
 lto = true
