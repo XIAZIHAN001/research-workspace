@@ -124,9 +124,9 @@ describe('AiPanel', () => {
     expect(screen.getByRole('complementary', { name: 'AI 精读助手' })).toBeInTheDocument();
   });
 
-  it('invites a question about the page before anything has been asked', () => {
+  it('offers quick questions before anything has been asked', () => {
     const { onAskAboutPage } = setup({ session: null });
-    expect(screen.getByText(/可以直接问这一页的任何问题/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '这一页讲了什么' })).toBeInTheDocument();
     // The assistant is not locked behind a selection: the box works straight away.
     const box = screen.getByRole('textbox', { name: '继续提问' });
     expect(box).toBeEnabled();
@@ -141,23 +141,24 @@ describe('AiPanel', () => {
     expect(onAskAboutPage.mock.calls[0]?.[0]).toContain('这一页');
   });
 
-  it('says which provider answered, and whether it costs money', () => {
+  it('says which provider answered, and keeps the cost note in the tooltip', () => {
     setup();
-    // Once above (which provider is answering) and once under the answer (where it came from).
-    expect(screen.getAllByText(/本地模拟/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/不会发起任何在线调用/)).toBeInTheDocument();
+    const chip = screen.getByText('本地模拟');
+    expect(chip).toHaveAttribute('title', expect.stringContaining('不会发起任何在线调用'));
   });
 
   it('warns before anything is read that an online provider is in use', () => {
     setup({
       health: { ...HEALTH, provider: 'deepseek', label: 'DeepSeek deepseek-flash', online: true },
     });
-    expect(screen.getByText(/会调用在线模型，可能产生费用/)).toBeInTheDocument();
+    const chip = screen.getByText('在线 · mock-1');
+    expect(chip).toHaveAttribute('title', expect.stringContaining('会调用在线模型，可能产生费用'));
   });
 
   it('says the local service is not running rather than pretending to be offline-safe', () => {
     setup({ health: null });
-    expect(screen.getByText(/没有连上本地 AI 服务/)).toBeInTheDocument();
+    const chip = screen.getByText('未连接');
+    expect(chip).toHaveAttribute('title', expect.stringContaining('没有连上本地 AI 服务'));
   });
 
   it('shows the answer and turns a verified citation into something clickable', async () => {
@@ -375,15 +376,6 @@ describe('AiPanel', () => {
       expect(maths[0]?.querySelector('annotation')?.textContent).toBe(
         'R(u) := \\log \\frac{P_1(u)}{P_0(u)}',
       );
-    });
-
-    it('says the formula is the model’s typesetting, not text from the paper', () => {
-      setup({
-        session: session({
-          answer: answer({ answer: '见 $x^2$。', citations: [] }),
-        }),
-      });
-      expect(screen.getByText(/不是从 PDF 里提取出来的原文/)).toBeInTheDocument();
     });
 
     it('falls back to the visible LaTeX when KaTeX cannot read it', () => {

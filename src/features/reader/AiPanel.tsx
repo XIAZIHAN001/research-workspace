@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { describeContext, PASSAGE_IDS } from '../../services/ai/context';
-import { mathIn, segmentAnswer } from '../../services/ai/render';
+import { segmentAnswer } from '../../services/ai/render';
 import {
   AI_MODE_LABEL,
   type AiAnswer,
@@ -236,7 +236,6 @@ function AnswerSurface({
  * the PDF.
  */
 function AnswerStatusNotes({ answer }: { answer: AiAnswer }) {
-  const hasMath = mathIn(answer.answer).length > 0;
   return (
     <>
       {answer.status === 'incomplete' && (
@@ -249,12 +248,6 @@ function AnswerStatusNotes({ answer }: { answer: AiAnswer }) {
         <p className="ai-warn">
           <TriangleAlert size={13} aria-hidden="true" />
           这次模型没有给出引用块，所以没有可校验的引用；回答正文照常显示。
-        </p>
-      )}
-      {hasMath && (
-        <p className="ai-caveat">
-          回答里的公式是模型自己排版的 LaTeX，不是从 PDF
-          里提取出来的原文；它和引用一样，只是模型的说法。
         </p>
       )}
     </>
@@ -375,7 +368,6 @@ function ThinkingChain({ onCancel }: { onCancel: () => void }) {
         <span className="ai-thinking-track" aria-hidden="true">
           <i style={{ width: `${((stage + 1) / THINKING_STAGES.length) * 100}%` }} />
         </span>
-        <p className="ai-thinking-note">答案返回后会逐字显示，可随时取消。</p>
       </div>
       <button type="button" className="btn btn-quiet" onClick={onCancel}>
         取消
@@ -388,7 +380,6 @@ export function AiPanel({
   session,
   busy,
   health,
-  currentPage,
   onAskAboutPage,
   onFollowUp,
   onRetry,
@@ -398,7 +389,6 @@ export function AiPanel({
   onSaveNote,
   onJumpToCitation,
   onClose,
-  documentReady = false,
 }: AiPanelProps) {
   const [question, setQuestion] = useState('');
   const [showRange, setShowRange] = useState(false);
@@ -478,6 +468,8 @@ export function AiPanel({
   const QUICK = OPENERS;
 
   const providerNote =
+    health === null ? '未连接' : health.online ? `在线 · ${health.model}` : '本地模拟';
+  const providerDetail =
     health === null
       ? '还没有连上本地 AI 服务（npm run ai:serve）。'
       : health.online
@@ -503,20 +495,12 @@ export function AiPanel({
         </div>
       </div>
 
-      <p className="ai-provider" data-online={health?.online === true}>
+      <p className="ai-provider" data-online={health?.online === true} title={providerDetail}>
         {providerNote}
       </p>
 
       {session === null ? (
         <div className="ai-scroll">
-          <div className="ai-empty">
-            <p>可以直接问这一页的任何问题。在原文里选中一段再提问，回答就能精确回到那段文字。</p>
-            <p className="ai-hint">
-              {documentReady
-                ? '提问时会先带上已提取的整篇论文正文，回答里的引用会标出页码；对话不会保存。'
-                : `现在只会带上第 ${String(currentPage)} 页的正文，不会保存对话记录。`}
-            </p>
-          </div>
           <div className="ai-quick" role="group" aria-label="可以这样问">
             {QUICK.map((entry) => (
               <button
@@ -755,11 +739,6 @@ export function AiPanel({
                             </li>
                           ))}
                         </ul>
-                        {/* Saying exactly what was checked, because "verified" is easy to over-read. */}
-                        <p className="ai-caveat">
-                          以上引用已核对：引文确实逐字来自本次发送给模型的原文。
-                          引文是否支持这里的结论、以及结论本身是否正确，不在这道校验的范围内。
-                        </p>
                       </>
                     )}
                   </>

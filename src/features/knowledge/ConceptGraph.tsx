@@ -99,7 +99,7 @@ export function ConceptGraph({ concepts, relations, selectedId, onSelect }: Conc
   }
 
   if (concepts.length === 0) {
-    return <p className="knowledge-empty">还没有概念。先从阅读记录整理，或手动新建一个。</p>;
+    return <p className="knowledge-empty">暂无概念</p>;
   }
 
   return (

@@ -312,9 +312,7 @@ export function KnowledgeView({
       )}
 
       {concepts.length === 0 ? (
-        <p className="knowledge-empty">
-          这个项目还没有概念。可以新建一个，或从已经读过的难点标注里整理。
-        </p>
+        <p className="knowledge-empty">暂无概念</p>
       ) : (
         <div className="knowledge-body" data-mode={mode}>
           <div

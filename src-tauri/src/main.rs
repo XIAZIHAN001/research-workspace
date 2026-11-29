@@ -1397,8 +1397,8 @@ fn main() {
             // （见 `WindowBar.tsx`）。缩放与拖动仍然可用——tao 会对无边框窗口做命中测试，
             // 拖动条本身也是 drag region。
             .decorations(false)
-            .inner_size(1280.0, 860.0)
-            .min_inner_size(960.0, 640.0)
+            .inner_size(1200.0, 760.0)
+            .min_inner_size(860.0, 580.0)
             .center();
 
             #[cfg(target_os = "macos")]

@@ -180,9 +180,7 @@ export function ProjectView({
               </button>
             </div>
             {related.length === 0 ? (
-              <p className="project-note">
-                还没有关联论文。可以从论文库关联已有的论文，或者导入一份新的 PDF。
-              </p>
+              <p className="project-note">暂无关联论文</p>
             ) : (
               <ul className="paper-list">
                 {related.map((paper) => (

@@ -237,11 +237,7 @@ export function LibraryView({
 
       {shown.length === 0 ? (
         <p className="library-empty">
-          {papers.length === 0
-            ? '论文库还是空的。导入一份 PDF，或从项目里新建论文。'
-            : filtered
-              ? '没有符合筛选条件的论文。'
-              : '没有匹配的论文。'}
+          {papers.length === 0 ? '暂无论文' : filtered ? '没有符合筛选条件的论文。' : '无匹配结果'}
         </p>
       ) : (
         <ul className="library-list">

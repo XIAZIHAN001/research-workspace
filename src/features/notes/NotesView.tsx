@@ -248,7 +248,7 @@ export function NotesView({
       {groups.length === 0 ? (
         <p className="library-empty">
           {annotations.length === 0
-            ? '还没有笔记。阅读时选中文字，就能留下高亮和笔记。'
+            ? '暂无笔记'
             : filtered
               ? '没有符合筛选条件的笔记。'
               : '没有笔记。'}

@@ -660,7 +660,7 @@
 .reader-side {
   position: relative;
   display: flex;
-  flex: 0 0 var(--panel-w, 360px);
+  flex: 0 0 var(--panel-w, 320px);
   flex-direction: column;
   gap: 6px;
   min-width: 0;
@@ -796,21 +796,21 @@
 
 /* In a narrow window the panel covers the edge of the page instead of taking a column. */
 /*
- * Below 1100px the column becomes an overlay.
+ * Below 960px the column becomes an overlay.
  *
  * This number is duplicated in `app/config.ts` as `READER_OVERLAY_QUERY`, because a media query
  * cannot read a custom property. The overlay still reads `--panel-w`, clamped so a drag can
  * never push the panel past the window: covering the page at a fixed width left no way to see
  * the page's right edge. The two must change together.
  */
-@media (max-width: 1100px) {
+@media (max-width: 960px) {
   .reader-side {
     position: absolute;
     top: 0;
     right: 0;
     bottom: 0;
     z-index: 12;
-    width: min(var(--panel-w, 360px), calc(100% - 24px));
+    width: min(var(--panel-w, 320px), calc(100% - 24px));
     padding: 6px;
     background: var(--glass-fill-strong);
     box-shadow: var(--elev-float);

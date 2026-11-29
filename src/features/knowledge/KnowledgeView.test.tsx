@@ -142,7 +142,7 @@ beforeEach(() => {
 describe('KnowledgeView: concepts', () => {
   it('starts empty and says so', () => {
     setup();
-    expect(screen.getByText(/还没有概念/)).toBeInTheDocument();
+    expect(screen.getByText('暂无概念')).toBeInTheDocument();
   });
 
   it('creates a concept and shows it in the list and the detail', async () => {

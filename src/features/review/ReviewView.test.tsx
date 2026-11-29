@@ -129,7 +129,7 @@ describe('ReviewView', () => {
     rerender(
       <ReviewView concepts={[]} evidence={[]} papers={{}} cards={{}} now={NOW} onGrade={vi.fn()} />,
     );
-    expect(screen.getByText(/还没有可复习的概念/)).toBeTruthy();
+    expect(screen.getByText('暂无待复习')).toBeTruthy();
   });
 });
 

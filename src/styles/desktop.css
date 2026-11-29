@@ -427,22 +427,89 @@
 }
 
 /*
- * macOS 适配：macOS 使用系统原生红黄绿（Rust 侧 Overlay 标题栏），页面不再画右侧按钮。
- * 左侧 78px 给红绿灯让位，高度与 Rust 端 traffic_light_position 对齐。
+ * macOS 适配：原生分栏外壳。
+ *
+ * 不再有独立的 34px 窗口条：红黄绿直接落在侧栏顶部，侧栏和主内容贴边铺满窗口，
+ * 中间只用一条 1px 分隔线。窗口条只在侧栏收起时以一条 38px 拖动带的形式出现在
+ * 主内容顶部，给红绿灯和展开按钮让位。Windows 仍走上面的自绘窗口条。
  */
-html[data-platform='macos'] .window-bar {
-  justify-content: flex-start;
-  height: 34px;
-  padding-right: 0;
-  padding-left: 78px;
+html[data-platform='macos'] .app {
+  gap: 0;
+  padding: 0;
 }
 
-/* 红绿灯占位之后放展开按钮，避免压住系统按钮。 */
-html[data-platform='macos'] .window-bar__expand {
-  left: 88px;
+html[data-platform='macos'] .sidebar,
+html[data-platform='macos'] .main {
+  border-radius: 0;
+  box-shadow: none;
 }
 
-/* macOS 适配：系统全屏时红绿灯隐藏，拖动条一并收起。 */
-html[data-platform='macos'] .window-bar[data-fullscreen='true'] {
+html[data-platform='macos'] .sidebar {
+  border-right: 1px solid var(--hairline);
+}
+
+/* 红黄绿占用的顶部行：78px 左侧留白 + 右侧收起按钮，整行可拖动。 */
+html[data-platform='macos'] .sidebar-top {
+  height: 38px;
+  padding: 0 8px 0 78px;
+}
+
+html[data-platform='macos'] .sidebar-top .brand {
   display: none;
+}
+
+html[data-platform='macos'] .sidebar-top .sidebar-collapse {
+  margin-left: auto;
+}
+
+/* 侧栏收起时，主内容顶部这条 38px 拖动带顶替窗口条。 */
+.main-drag-strip {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 38px;
+  background: var(--sheet);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.main-drag-strip__expand {
+  position: absolute;
+  top: 50%;
+  left: 88px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-3);
+  cursor: default;
+  transform: translateY(-50%);
+}
+
+.main-drag-strip__expand:hover {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--text);
+}
+
+.main-drag-strip__expand:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* 全屏时没有红绿灯，展开按钮回到最左侧。 */
+.main-drag-strip[data-fullscreen='true'] .main-drag-strip__expand {
+  left: 12px;
+}
+
+/* 全屏时红绿灯隐藏，侧栏顶部不再需要 78px 留白。 */
+html[data-platform='macos'] .app[data-fullscreen='true'] .sidebar-top {
+  height: auto;
+  padding: 8px 8px 6px 12px;
 }

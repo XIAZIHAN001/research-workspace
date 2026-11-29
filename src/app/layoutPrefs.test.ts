@@ -82,9 +82,9 @@ describe('resetLayoutDefaults', () => {
     resetLayoutDefaults();
 
     expect(window.localStorage.getItem(LAYOUT_PRESET_STORAGE_KEY)).toBe('balanced');
-    expect(Number(window.localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY))).toBe(224);
+    expect(Number(window.localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY))).toBe(210);
     expect(window.localStorage.getItem(SIDEBAR_STORAGE_KEY)).toBe('open');
-    expect(Number(window.localStorage.getItem(PANEL_WIDTH_STORAGE_KEY))).toBe(360);
+    expect(Number(window.localStorage.getItem(PANEL_WIDTH_STORAGE_KEY))).toBe(320);
     expect(window.localStorage.getItem(DENSITY_STORAGE_KEY)).toBe('standard');
     expect(window.localStorage.getItem(UI_FONT_STORAGE_KEY)).toBe('default');
     expect(window.localStorage.getItem(SCROLL_EDGE_STORAGE_KEY)).toBe('soft');

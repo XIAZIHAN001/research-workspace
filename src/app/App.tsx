@@ -7,7 +7,6 @@ import { Sidebar } from '../features/projects/Sidebar';
 import { useProjects } from '../features/projects/useProjects';
 import { HomeView } from '../features/home/HomeView';
 import { useAvatar } from '../features/home/useAvatar';
-import { useWelcome } from '../features/home/useWelcome';
 import { useTheme } from '../features/theme/useTheme';
 import { useAppearancePrefs } from '../features/theme/useAppearancePrefs';
 import { EditPaperDialog } from '../features/papers/EditPaperDialog';
@@ -47,16 +46,10 @@ import { askAi } from '../services/ai/client';
 import { isDue } from '../domain/review';
 import type { Project } from '../domain/project';
 import type { ProjectsState } from '../domain/projectsState';
-import { daysBetween } from '../domain/time';
 import { MAX_NAME_LENGTH } from '../domain/normalize';
 import type { ProjectsStore } from '../services/projectsStore';
 import { createPdfBlobStore, type PdfBlobStore } from '../services/pdfStore';
 import type { LoadIssue } from '../services/storage';
-import {
-  mockWelcomeProvider,
-  type WelcomeContext,
-  type WelcomeProvider,
-} from '../services/welcome';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { useNow } from '../ui/useNow';
 import { PROJECTS_BACKUP_KEY, PROJECTS_CORRUPT_KEY } from './config';
@@ -70,7 +63,6 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 
 interface AppProps {
   store: ProjectsStore;
-  welcomeProvider?: WelcomeProvider;
   /** PDF storage; injected in tests, IndexedDB in the app. */
   blobs?: PdfBlobStore;
   /** Parses a PDF to validate it; injected in tests, pdf.js in the app. */
@@ -120,7 +112,6 @@ function loadIssueNotice(issue: LoadIssue): string {
 
 export function App({
   store,
-  welcomeProvider = mockWelcomeProvider,
   blobs,
   probe,
   ai,
@@ -219,6 +210,27 @@ export function App({
         /* 窗口外观设置失败不影响页面主题。 */
       });
   }, [desktop, theme.resolved]);
+
+  // macOS 适配：全屏时不再需要红绿灯安全区，侧栏顶部恢复普通行高。
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    if (!desktop || !isMacOS()) return;
+    const appWindow = getCurrentWindow();
+    let mounted = true;
+    const sync = (): void => {
+      void appWindow.isFullscreen().then((value) => {
+        if (mounted) setFullscreen(value);
+      });
+    };
+    sync();
+    const pending = appWindow.onResized(sync);
+    return () => {
+      mounted = false;
+      void pending.then((unlisten) => {
+        unlisten();
+      });
+    };
+  }, [desktop]);
 
   // macOS 适配：全屏时页面标题栏收起，侧栏开关由系统菜单栏的“显示/隐藏侧栏”触发。
   useEffect(() => {
@@ -336,31 +348,11 @@ export function App({
     return count;
   }, [confirmedIds, reviewSnapshot, now]);
 
-  // `now` ticks once a minute. Only the values derived from it feed the memo, so the
-  // welcome line is requested again when the hour or the idle-day count changes, not every tick.
-  const hour = new Date(now).getHours();
-  const selectedName = selected?.name ?? null;
-  const selectedRelated = selected?.relatedPaperIds.length ?? 0;
-  const idleDays = selected === null ? 0 : daysBetween(selected.updatedAt, now);
-  const projectCount = projects.length;
-  const welcomeContext = useMemo<WelcomeContext>(
-    () => ({
-      hour,
-      projectCount,
-      current:
-        selectedName === null
-          ? null
-          : { name: selectedName, idleDays, relatedCount: selectedRelated },
-    }),
-    [hour, projectCount, selectedName, idleDays, selectedRelated],
-  );
-  const welcome = useWelcome(welcomeProvider, welcomeContext);
-
   useEffect(() => {
     if (notice === null) return;
     const timer = window.setTimeout(() => {
       setNotice(null);
-    }, 8000);
+    }, 3000);
     return () => {
       window.clearTimeout(timer);
     };
@@ -512,6 +504,7 @@ export function App({
       className="app"
       data-sidebar={sidebar.open ? 'open' : 'closed'}
       data-narrow={sidebar.narrow}
+      data-fullscreen={fullscreen ? 'true' : 'false'}
       style={
         sidebar.narrow
           ? undefined
@@ -531,8 +524,6 @@ export function App({
         now={now}
         managing={managing}
         renamingId={renamingId}
-        avatar={avatar}
-        userName={profile.name}
         onHome={() => {
           setView('home');
           closeOverlay();
@@ -599,6 +590,28 @@ export function App({
       )}
 
       <main className="main">
+        {desktop && isMacOS() && !sidebar.open && (
+          <div
+            className="main-drag-strip"
+            data-fullscreen={fullscreen ? 'true' : 'false'}
+            data-tauri-drag-region={fullscreen ? undefined : 'true'}
+          >
+            <button
+              type="button"
+              className="main-drag-strip__expand"
+              aria-label="展开侧栏"
+              aria-controls="sidebar"
+              aria-expanded="false"
+              title="展开侧栏"
+              onClick={() => {
+                sidebar.setOpen(true);
+              }}
+            >
+              <PanelLeftOpen size={14} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
         {!sidebar.open && !desktop && (
           <button
             type="button"
@@ -920,7 +933,6 @@ export function App({
           />
         ) : (
           <HomeView
-            welcome={welcome}
             selected={selected}
             projects={projects}
             papers={paperList}
@@ -1110,14 +1122,17 @@ export function App({
   // the strip would be a decoration with nothing behind it, so it is not rendered at all.
   if (!desktop) return shell;
 
+  // macOS 不再渲染独立窗口条：红黄绿落在侧栏顶部，侧栏收起时由主内容的拖动带顶替。
   return (
     <div className="desktop-frame">
-      <WindowBar
-        sidebarOpen={sidebar.open}
-        onOpenSidebar={() => {
-          sidebar.setOpen(true);
-        }}
-      />
+      {!isMacOS() && (
+        <WindowBar
+          sidebarOpen={sidebar.open}
+          onOpenSidebar={() => {
+            sidebar.setOpen(true);
+          }}
+        />
+      )}
       {shell}
     </div>
   );

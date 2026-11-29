@@ -413,48 +413,6 @@ button.row-main:active {
   background: var(--accent);
 }
 
-/* The profile chip sits at the bottom-left, as in the desktop shells this app lives beside. */
-.sidebar-user {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px 10px;
-  border-top: 1px solid var(--ring);
-  background: var(--foot-tint);
-}
-
-.sidebar-user .avatar-block[data-compact='true'] {
-  flex-wrap: wrap;
-  gap: 2px;
-}
-
-.sidebar-user .avatar-block[data-compact='true'] .avatar-ring {
-  width: 34px;
-  height: 34px;
-  padding: 2px;
-}
-
-.sidebar-user .avatar-block[data-compact='true']::before {
-  top: -8px;
-  width: 56px;
-  height: 56px;
-}
-
-.sidebar-user .avatar-block[data-compact='true'] .avatar-hint {
-  display: none;
-}
-
-.sidebar-user .avatar-block .hint {
-  flex-basis: 100%;
-  font-size: 12px;
-}
-
-.sidebar-user__label {
-  color: var(--text-2);
-  font-size: 12.5px;
-}
-
 /*
  * Dark level: one slider, 0 (deep grey) to 100 (pure black). The filled part of the track uses
  * the primary text colour, so it is black on the light theme and white on the dark one. The
@@ -912,10 +870,6 @@ button.row-main:active {
   gap: 14px 20px;
 }
 
-.home-greeting {
-  min-width: 0;
-}
-
 .home-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1064,39 +1018,6 @@ button.row-main:active {
 .avatar-btn:focus-visible .avatar-hint {
   opacity: 1;
   transform: none;
-}
-
-/* The h1 holds the greeting and its quieter sentence, so the pair still reads as one heading. */
-.welcome {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  max-width: min(44em, 100%);
-  animation: fade-in var(--dur) var(--ease-out) 40ms both;
-}
-
-.welcome-lead {
-  font: 600 20px/1.35 var(--font-display);
-  letter-spacing: 0.01em;
-}
-
-.welcome-body {
-  max-width: 36em;
-  color: var(--text-2);
-  font: 400 13px/1.6 var(--font-ui);
-  overflow-wrap: anywhere;
-  /* Greedy wrapping, not balance: balancing a short CJK line splits words ("今天" -> "今 / 天"). */
-  text-wrap: pretty;
-}
-
-/* A provider that answers with a sentence instead of a greeting: keep it small and in one block. */
-.welcome[data-long='true'] .welcome-lead {
-  max-width: 30em;
-  font: 500 16px/1.5 var(--font-display);
-  letter-spacing: 0.01em;
-  overflow-wrap: anywhere;
-  text-wrap: balance;
 }
 
 /*

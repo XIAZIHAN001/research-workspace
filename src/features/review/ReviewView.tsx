@@ -103,7 +103,7 @@ export function ReviewView({ concepts, evidence, papers, cards, now, onGrade }: 
               : `本次还剩 ${String(order.length)} 张`
             : concepts.length > 0
               ? '没有到期的卡片'
-              : '还没有可复习的概念'}
+              : '暂无待复习'}
         </span>
       </header>
 
@@ -112,10 +112,10 @@ export function ReviewView({ concepts, evidence, papers, cards, now, onGrade }: 
           <GraduationCap size={28} aria-hidden="true" />
           <p>
             {concepts.length === 0
-              ? '在阅读时把关键想法保存为概念并确认后，它们会出现在这里。'
+              ? '暂无复习卡片'
               : nextDueAt === null
-                ? `共 ${String(concepts.length)} 个概念在复习计划里。回答一次卡片后，会按记忆曲线安排下一次。`
-                : `共 ${String(concepts.length)} 个概念在复习计划里，下一批${describeDueIn(nextDueAt, now)}到期。`}
+                ? `共 ${String(concepts.length)} 个概念，暂无到期卡片`
+                : `下一批${describeDueIn(nextDueAt, now)}到期`}
           </p>
         </div>
       ) : (

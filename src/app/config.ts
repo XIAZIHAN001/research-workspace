@@ -55,10 +55,10 @@ export const NARROW_VIEWPORT_QUERY = '(max-width: 759px)';
  *
  * Deliberately not the sidebar's 759px: the reading layout needs the column to fold much
  * earlier, because the page itself has to keep a readable width beside it. The number is
- * duplicated in `styles/reader.css` (`@media (max-width: 1100px)`) because a media query cannot
+ * duplicated in `styles/reader.css` (`@media (max-width: 960px)`) because a media query cannot
  * read a custom property — the two must change together, and the CSS block says so.
  */
-export const READER_OVERLAY_QUERY = '(max-width: 1100px)';
+export const READER_OVERLAY_QUERY = '(max-width: 960px)';
 /**
  * How far a column may be dragged, in CSS pixels.
  *
@@ -70,10 +70,10 @@ export const READER_OVERLAY_QUERY = '(max-width: 1100px)';
 export const SIDEBAR_MIN_WIDTH = 200;
 export const SIDEBAR_MAX_WIDTH = 420;
 /** The designed default. Stored widths always win; this is what "恢复默认" writes. */
-export const SIDEBAR_DEFAULT_WIDTH = 224;
+export const SIDEBAR_DEFAULT_WIDTH = 210;
 export const PANEL_MIN_WIDTH = 260;
 export const PANEL_MAX_WIDTH = 560;
-export const PANEL_DEFAULT_WIDTH = 360;
+export const PANEL_DEFAULT_WIDTH = 320;
 export const DARK_SCHEME_QUERY = '(prefers-color-scheme: dark)';
 export const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 

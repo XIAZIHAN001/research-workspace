@@ -29,7 +29,7 @@ function renderPanel(overrides: Partial<Parameters<typeof BookmarksPanel>[0]> = 
 describe('BookmarksPanel', () => {
   it('says so when there are no bookmarks', () => {
     renderPanel();
-    expect(screen.getByText('还没有书签。翻到想记住的页面，添加一个。')).toBeTruthy();
+    expect(screen.getByText('暂无书签')).toBeTruthy();
   });
 
   it('adds a bookmark for the current page and clears the field', () => {

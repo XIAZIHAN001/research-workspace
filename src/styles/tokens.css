@@ -25,25 +25,24 @@
    * Type scale. One ladder for the whole interface, so a "caption" is 12px wherever it appears
    * and a "page title" is 44px rather than a number invented per screen.
    */
-  --fs-hero: clamp(32px, 3.4vw, 44px);
-  --fs-title: clamp(26px, 2.6vw, 34px);
-  --fs-h2: 20px;
-  --fs-h3: 17px;
-  --fs-body: 15px;
-  --fs-row: 15px;
-  --fs-small: 13px;
-  --fs-caption: 12px;
-  --fs-micro: 11px;
+  /* macOS 桌面工具密度：页面标题 22px、正文 13.5px，而不是官网式的 34/15。 */
+  --fs-title: 22px;
+  --fs-h2: 16px;
+  --fs-h3: 15px;
+  --fs-body: 13.5px;
+  --fs-row: 13.5px;
+  --fs-small: 12.5px;
+  --fs-caption: 11.5px;
+  --fs-micro: 10.5px;
 
   /* Tracking: CJK display text is set slightly open, Latin display text slightly tight. */
-  --tracking-hero: 0.005em;
   --tracking-title: 0.01em;
   --tracking-caps: 0.08em;
 
-  --r-sm: 8px;
-  --r-md: 12px;
-  --r-lg: 18px;
-  --r-xl: 22px;
+  --r-sm: 7px;
+  --r-md: 10px;
+  --r-lg: 12px;
+  --r-xl: 14px;
   --r-pill: 980px;
 
   /* Motion tokens. One scale for the whole interface so no two pages disagree. */
@@ -60,7 +59,7 @@
   /* spring.css replaces this with a sampled damped spring where linear() exists. */
   --ease-spring: cubic-bezier(0.34, 1.35, 0.64, 1);
 
-  --sidebar-w: 224px;
+  --sidebar-w: 210px;
   --glass-blur: 20px;
   /* The only colour that used to be written by hand. It stays a UI-neutral. */
   --scroll-thumb: rgb(0 0 0 / 0.22);

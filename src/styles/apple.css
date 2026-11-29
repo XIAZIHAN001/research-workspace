@@ -47,8 +47,8 @@ body {
  * put their source list on the window's own material.
  */
 .app {
-  gap: 12px;
-  padding: 12px;
+  gap: 8px;
+  padding: 8px;
   background: var(--bg-base);
 }
 
@@ -93,7 +93,7 @@ body {
 /* ---------- sidebar ------------------------------------------------------- */
 
 .sidebar-top {
-  padding: 18px 12px 10px 16px;
+  padding: 10px 8px 6px 12px;
 }
 
 .brand {
@@ -118,8 +118,8 @@ body {
 }
 
 .sidebar-scroll {
-  gap: 22px;
-  padding: 6px 10px 10px;
+  gap: 14px;
+  padding: 4px 8px 8px;
 }
 
 .group {
@@ -140,12 +140,12 @@ body {
 
 .nav-item,
 .row-main {
-  gap: 9px;
-  min-height: 34px;
-  padding: 0 10px;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 8px;
   border-radius: var(--r-sm);
   color: var(--text-2);
-  font-size: 14px;
+  font-size: 13.5px;
 }
 
 .nav-item > svg,
@@ -200,11 +200,11 @@ body {
 }
 
 .sidebar-foot .btn-quiet {
-  height: 32px;
-  padding: 0 10px;
+  height: 28px;
+  padding: 0 8px;
   border-radius: var(--r-sm);
   color: var(--text-3);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .sidebar-foot .btn-quiet:hover:not(:disabled) {
@@ -212,31 +212,19 @@ body {
   color: var(--text);
 }
 
-.sidebar-user {
-  gap: 10px;
-  padding: 10px 12px 12px;
-  border-top: 1px solid var(--hairline);
-  background: transparent;
-}
-
-.sidebar-user__label {
-  color: var(--text-2);
-  font-size: var(--fs-caption);
-}
-
 /* ---------- controls ------------------------------------------------------ */
 
 /* Apple's control is a pill: flat fill, no border, no gradient, one tight shadow. */
 .btn {
   gap: 6px;
-  height: 36px;
-  padding: 0 18px;
-  border-radius: var(--r-pill);
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--r-sm);
   background-color: var(--control-fill);
   background-image: none;
   box-shadow: none;
   color: var(--text);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
 }
 
@@ -424,8 +412,8 @@ body {
 /* ---------- fields -------------------------------------------------------- */
 
 .input {
-  height: 40px;
-  padding: 0 14px;
+  height: 32px;
+  padding: 0 10px;
   border: 1px solid transparent;
   border-radius: var(--r-md);
   background: var(--input-fill);
@@ -556,38 +544,20 @@ select.input {
 /* ---------- home ---------------------------------------------------------- */
 
 .home {
-  gap: 44px;
-  width: min(1080px, 100%);
-  padding: 64px clamp(24px, 4vw, 56px) 72px;
+  gap: 20px;
+  width: min(1040px, 100%);
+  padding: 26px clamp(18px, 3vw, 36px) 40px;
 }
 
 .home-head {
-  align-items: flex-end;
-  gap: 28px;
+  align-items: center;
+  gap: 16px;
 }
 
-.welcome {
-  gap: 10px;
-  max-width: min(40em, 100%);
-}
-
-.welcome-lead {
-  font: 700 var(--fs-hero) / 1.08 var(--font-display);
-  letter-spacing: var(--tracking-hero);
-  /* Chinese punctuation hangs better with a little room under the cap line. */
-  padding-bottom: 2px;
-}
-
-.welcome-body {
-  max-width: 32em;
-  color: var(--text-2);
-  font: 400 17px/1.5 var(--font-ui);
-  letter-spacing: 0;
-}
-
-.welcome[data-long='true'] .welcome-lead {
-  font: 600 24px/1.35 var(--font-display);
-  letter-spacing: -0.005em;
+.home-title {
+  margin: 0;
+  font: 600 var(--fs-title) / 1.2 var(--font-display);
+  letter-spacing: var(--tracking-title);
 }
 
 .home-actions {
@@ -596,16 +566,16 @@ select.input {
 
 /* Content starts under the greeting, as on apple.com; a tall window keeps its air at the foot. */
 .home-grid {
-  gap: 20px;
+  gap: 14px;
   margin-block: 0;
 }
 
 /* A tile, not a card: filled gray, no border, no lift. The list inside carries the depth. */
 .home-panel {
-  gap: 14px;
-  padding: 24px 26px 20px;
+  gap: 10px;
+  padding: 14px 16px;
   border: 1px solid var(--tile-edge);
-  border-radius: var(--r-xl);
+  border-radius: var(--r-lg);
   background: var(--tile);
   box-shadow: none;
 }
@@ -627,9 +597,9 @@ select.input {
 }
 
 .home-row {
-  gap: 14px;
-  min-height: 54px;
-  padding: 8px 10px;
+  gap: 10px;
+  min-height: 42px;
+  padding: 6px 8px;
   border-radius: var(--r-md);
 }
 
@@ -638,7 +608,7 @@ select.input {
 }
 
 .home-row-title {
-  font-size: 15px;
+  font-size: 13.5px;
   font-weight: 500;
 }
 
@@ -666,9 +636,9 @@ select.input {
 /* ---------- project ------------------------------------------------------- */
 
 .project {
-  gap: 30px;
+  gap: 20px;
   width: min(760px, 100%);
-  padding: 64px clamp(24px, 4vw, 48px) 64px;
+  padding: 26px clamp(18px, 3vw, 36px) 40px;
 }
 
 .project:has(.knowledge) {
@@ -727,7 +697,7 @@ select.input {
 }
 
 .paper-row {
-  padding: 18px 20px;
+  padding: 14px 16px;
   border: 1px solid var(--tile-edge);
   border-radius: var(--r-lg);
   background: var(--tile);
@@ -745,7 +715,7 @@ select.input {
 }
 
 .paper-row-title {
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: -0.005em;
 }
@@ -768,9 +738,9 @@ select.input {
 /* ---------- library ------------------------------------------------------- */
 
 .library {
-  gap: 22px;
+  gap: 18px;
   width: min(980px, 100%);
-  padding: 64px clamp(24px, 4vw, 48px) 72px;
+  padding: 26px clamp(18px, 3vw, 36px) 40px;
 }
 
 .library-head {
@@ -790,8 +760,8 @@ select.input {
 /* Search reads as one field with the glyph inside it, not a glyph beside a box. */
 .library-search {
   gap: 8px;
-  height: 44px;
-  padding: 0 14px;
+  height: 36px;
+  padding: 0 12px;
   border-radius: var(--r-md);
   background: var(--input-fill);
   color: var(--text-3);
