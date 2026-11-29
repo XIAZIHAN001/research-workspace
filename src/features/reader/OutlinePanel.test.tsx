@@ -67,9 +67,9 @@ describe('OutlinePanel', () => {
     expect(screen.queryByRole('button', { name: /旧文件里的笔记/ })).toBeNull();
   });
 
-  it('says so when the PDF has no outline', () => {
+  it('stays quiet when the PDF has no outline', () => {
     renderPanel({ status: 'ready', items: [] }, 1);
-    expect(screen.getByText('这份 PDF 没有目录。')).toBeTruthy();
+    expect(screen.queryByText(/没有目录/)).toBeNull();
   });
 
   it('shows a loading message while the outline is read', () => {

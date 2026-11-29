@@ -5,7 +5,7 @@ import { PAPER_MODE_LABEL, type PaperMode } from './paperTheme';
 const OPTIONS: readonly PaperMode[] = ['auto', 'original', 'warm', 'dark'];
 
 const HINTS: Record<PaperMode, string> = {
-  auto: '纸张随应用外观变化：浅色用暖纸，深色用深灰',
+  auto: '纸张随应用外观变化：浅色用纯白纸，深色用深灰纸',
   original: '保留 PDF 的原始颜色，不做任何处理',
   warm: '米白暖纸，适合长时间浅色阅读',
   dark: '深灰纸张配柔和浅色文字',
@@ -62,13 +62,12 @@ export function PaperModeSwitch({ pref, onChange }: PaperModeSwitchProps) {
         aria-expanded={open}
         aria-controls={`${id}-menu`}
         aria-label={`纸张模式：${PAPER_MODE_LABEL[pref]}`}
-        title={HINTS[pref]}
+        title={`纸张模式：${PAPER_MODE_LABEL[pref]}。${HINTS[pref]}`}
         onClick={() => {
           setOpen((current) => !current);
         }}
       >
         <span className="paper-modes__swatch" data-mode={pref} aria-hidden="true" />
-        <span>{PAPER_MODE_LABEL[pref]}</span>
         <ChevronDown size={13} aria-hidden="true" />
       </button>
       {open && (

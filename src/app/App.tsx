@@ -590,7 +590,7 @@ export function App({
       )}
 
       <main className="main">
-        {desktop && isMacOS() && !sidebar.open && (
+        {desktop && isMacOS() && !sidebar.open && view !== 'reader' && (
           <div
             className="main-drag-strip"
             data-fullscreen={fullscreen ? 'true' : 'false'}
@@ -665,6 +665,11 @@ export function App({
               layoutPreset={layout.preset}
               paperMode={paperMode}
               focus={readingFocus}
+              macos={desktop && isMacOS()}
+              sidebarOpen={sidebar.open}
+              onOpenSidebar={() => {
+                sidebar.setOpen(true);
+              }}
               onClose={closeReader}
               onReadingPosition={handleReadingPosition}
               onReplaceFile={() => {

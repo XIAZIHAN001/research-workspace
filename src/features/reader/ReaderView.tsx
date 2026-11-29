@@ -5,10 +5,12 @@ import {
   ListTree,
   Maximize2,
   Network,
+  PanelLeftOpen,
   Redo2,
   Search,
   Sparkles,
   Undo2,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -169,6 +171,13 @@ interface ReaderViewProps {
    * caller clears it on close so an ordinary open never inherits it.
    */
   focus?: { page: number; quote: string } | null;
+  /**
+   * macOS has no separate window bar: this toolbar is the drag region, and when the sidebar is
+   * closed it also has to leave room for the traffic lights and offer the sidebar expander.
+   */
+  macos?: boolean;
+  sidebarOpen?: boolean;
+  onOpenSidebar?: () => void;
 }
 
 /**
@@ -252,6 +261,9 @@ export function ReaderView({
   layoutPreset = 'balanced',
   paperMode: paperModeProp,
   focus = null,
+  macos = false,
+  sidebarOpen = true,
+  onOpenSidebar,
 }: ReaderViewProps) {
   const state = usePdfDocument(paper.pdf, blobs);
   const ownedPaperMode = usePaperMode(theme);
@@ -1322,9 +1334,25 @@ export function ReaderView({
 
   return (
     <div className="reader">
-      <div className="reader-bar">
+      <div
+        className="reader-bar"
+        data-macos={macos ? 'true' : 'false'}
+        data-sidebar={sidebarOpen ? 'open' : 'closed'}
+        data-tauri-drag-region={macos ? 'true' : undefined}
+      >
         <div className="reader-bar-lead">
-          <button type="button" className="btn btn-quiet" onClick={onClose}>
+          {macos && !sidebarOpen && (
+            <button
+              type="button"
+              className="icon-btn reader-expand"
+              aria-label="展开侧栏"
+              title="展开侧栏"
+              onClick={onOpenSidebar}
+            >
+              <PanelLeftOpen size={15} aria-hidden="true" />
+            </button>
+          )}
+          <button type="button" className="btn btn-quiet reader-back" onClick={onClose}>
             <ArrowLeft size={15} aria-hidden="true" />
             返回
           </button>
@@ -1451,14 +1479,15 @@ export function ReaderView({
           </button>
           <button
             type="button"
-            className="btn btn-quiet"
+            className="icon-btn"
+            aria-label="适应宽度"
             aria-pressed={fitWidth}
+            title="适应宽度"
             onClick={() => {
               setFitWidth((value) => !value);
             }}
           >
             <Maximize2 size={14} aria-hidden="true" />
-            适应宽度
           </button>
           {!compactBar && <PaperModeSwitch pref={paperMode.pref} onChange={paperMode.setPref} />}
         </div>
@@ -1684,37 +1713,50 @@ export function ReaderView({
               >
                 <span className="panel-resize__grip" aria-hidden="true" />
               </div>
-              <div className="reader-side-tabs" role="group" aria-label="侧边面板">
+              <div className="reader-side-head">
+                <div className="reader-side-tabs" role="group" aria-label="侧边面板">
+                  <button
+                    type="button"
+                    className="chip"
+                    aria-pressed={panel === 'outline'}
+                    onClick={() => {
+                      setPanel('outline');
+                    }}
+                  >
+                    目录
+                    {bookmarks.length + here.length > 0
+                      ? ` ${String(bookmarks.length + here.length)}`
+                      : ''}
+                  </button>
+                  <button
+                    type="button"
+                    className="chip"
+                    aria-pressed={panel === 'ai'}
+                    onClick={() => {
+                      setPanel('ai');
+                    }}
+                  >
+                    AI 助手
+                  </button>
+                  <button
+                    type="button"
+                    className="chip"
+                    aria-pressed={panel === 'knowledge'}
+                    onClick={showKnowledgePanel}
+                  >
+                    知识{scan.all.length > 0 ? ` ${String(scan.all.length)}` : ''}
+                  </button>
+                </div>
                 <button
                   type="button"
-                  className="chip"
-                  aria-pressed={panel === 'outline'}
+                  className="icon-btn reader-side-close"
+                  aria-label="关闭侧边面板"
+                  title="关闭侧边面板"
                   onClick={() => {
-                    setPanel('outline');
+                    setPanel(null);
                   }}
                 >
-                  目录
-                  {bookmarks.length + here.length > 0
-                    ? ` ${String(bookmarks.length + here.length)}`
-                    : ''}
-                </button>
-                <button
-                  type="button"
-                  className="chip"
-                  aria-pressed={panel === 'ai'}
-                  onClick={() => {
-                    setPanel('ai');
-                  }}
-                >
-                  AI 助手
-                </button>
-                <button
-                  type="button"
-                  className="chip"
-                  aria-pressed={panel === 'knowledge'}
-                  onClick={showKnowledgePanel}
-                >
-                  知识{scan.all.length > 0 ? ` ${String(scan.all.length)}` : ''}
+                  <X size={15} aria-hidden="true" />
                 </button>
               </div>
 

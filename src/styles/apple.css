@@ -1005,36 +1005,84 @@ select.input {
 
 /* ---------- reader -------------------------------------------------------- */
 
+/* The reader is edge-to-edge: the toolbar is the top row, the canvas starts below it. */
 .reader {
   gap: 0;
-  padding: 10px 14px 0;
+  padding: 0;
 }
 
-/* The toolbar is chrome, not a card: no fill, one hairline underneath. */
+/* The toolbar is chrome, not a card: one 44px row, one hairline underneath. */
 .reader-bar {
   gap: 8px 10px;
-  padding: 5px 2px 10px;
+  padding: 0 12px;
   border: 0;
   border-bottom: 1px solid var(--hairline);
   border-radius: 0;
-  background-color: transparent;
+  background-color: var(--sheet);
   background-image: none;
   box-shadow: none;
 }
 
+html[data-platform='macos'] .reader-bar {
+  height: 44px;
+  flex-wrap: nowrap;
+}
+
+/* With the sidebar closed the traffic lights sit over this bar; leave their 78px. */
+html[data-platform='macos'] .reader-bar[data-sidebar='closed'] {
+  padding-left: 78px;
+}
+
+html[data-platform='macos'] .app[data-fullscreen='true'] .reader-bar[data-sidebar='closed'] {
+  padding-left: 12px;
+}
+
+/* Back is a neutral control, not a blue link. */
+.reader-bar .reader-back {
+  flex: none;
+  height: 28px;
+  padding: 0 6px;
+  color: var(--text-2);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.reader-bar .reader-back:hover {
+  background: var(--row-hover);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.reader-expand {
+  flex: none;
+}
+
 .reader-title {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: -0.005em;
 }
 
 .reader-page-jump input {
-  width: 3.2rem;
-  height: 28px;
+  width: 2.8rem;
+  height: 24px;
+  padding: 0 2px;
   border: 0;
   border-radius: var(--r-sm);
   background: var(--tile);
   font-size: var(--fs-caption);
+}
+
+/* The page field is a plain number, not a stepper: the arrows only add noise. */
+.reader-page-jump input::-webkit-inner-spin-button,
+.reader-page-jump input::-webkit-outer-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+
+.reader-page-jump input {
+  -moz-appearance: textfield;
+  appearance: textfield;
 }
 
 .reader-page-jump input:focus-visible {
@@ -1048,14 +1096,14 @@ select.input {
   font-size: var(--fs-caption);
 }
 
-/*
- * The right-hand tools are one transparent capsule: zoom, fit width and page colour sit inside a
- * single hairline outline instead of each carrying a grey plate of its own.
- */
+/* Page, zoom and paper are separate groups, divided by a hairline rather than one big capsule. */
 .reader-zoom {
   height: 30px;
-  padding: 0 5px;
-  box-shadow: inset 0 0 0 1px var(--hairline);
+  gap: 2px;
+  margin-left: 2px;
+  padding-left: 10px;
+  border-left: 1px solid var(--hairline);
+  box-shadow: none;
 }
 
 .reader-zoom .icon-btn {
@@ -1099,9 +1147,11 @@ select.input {
   text-decoration: none;
 }
 
-/* Air, not another plate, between "fit width" and the page-colour menu. */
+/* A second hairline separates the page-colour control from zoom. */
 .reader-zoom > .paper-modes {
-  margin-left: 10px;
+  margin-left: 4px;
+  padding-left: 10px;
+  border-left: 1px solid var(--hairline);
 }
 
 .reader-zoom .paper-modes__trigger {
@@ -1117,14 +1167,21 @@ select.input {
   color: var(--text);
 }
 
-/* One compact trigger, not four chips: the overview menu carries the choices. */
+/* One compact swatch + chevron, not a label; the menu and tooltip carry the mode name. */
 .paper-modes__trigger {
+  justify-content: center;
+  width: 30px;
   height: 28px;
-  padding: 0 9px;
-  border-radius: var(--r-pill);
-  background: var(--tile);
+  padding: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
   box-shadow: none;
   font-size: var(--fs-caption);
+}
+
+.paper-modes__trigger svg {
+  width: 11px;
+  height: 11px;
 }
 
 .paper-modes__trigger:hover {
@@ -1136,11 +1193,18 @@ select.input {
   background: var(--card);
 }
 
-/* The page well: the gray everything else is measured against, so paper reads as paper. */
+/*
+ * The canvas is the page well: a quiet neutral the paper sits on. It runs to all four edges;
+ * the 24px page gutter inside the column is the breathing room above and below the paper.
+ */
 .reader-scroll {
-  margin-top: 12px;
-  border-radius: var(--r-lg) var(--r-lg) 0 0;
-  background: var(--well);
+  margin-top: 0;
+  border-radius: 0;
+  background: #f0f0f3;
+}
+
+:root[data-theme='dark'] .reader-scroll {
+  background: #1c1c1e;
 }
 
 .pdf-page {
@@ -1150,15 +1214,54 @@ select.input {
     0 18px 40px -22px rgb(0 0 0 / 0.35);
 }
 
+.reader-body {
+  gap: 0;
+}
+
+/* Inspector: a flush right column, separated from the canvas by one hairline. */
 .reader-side {
-  border-radius: var(--r-xl);
+  gap: 0;
+  border-left: 1px solid var(--hairline);
+  border-radius: 0;
+  background: var(--sheet);
+}
+
+.reader-side-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+/* A native segmented control across the inspector's full width. */
+.reader-side-tabs {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-sm);
+  background: var(--tile);
 }
 
 .reader-side-tabs .chip {
-  height: 28px;
-  padding: 0 12px;
+  flex: 1 1 0;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
   background: transparent;
-  font-size: var(--fs-small);
+  box-shadow: none;
+  color: var(--text-3);
+  font-size: var(--fs-caption);
+  white-space: nowrap;
+}
+
+.reader-side-tabs .chip:hover {
+  background: transparent;
+  color: var(--text);
 }
 
 .reader-side-tabs .chip[aria-pressed='true'] {
@@ -1168,6 +1271,33 @@ select.input {
     0 1px 2px rgb(0 0 0 / 0.1);
   color: var(--text);
   font-weight: 500;
+}
+
+.reader-side-close {
+  flex: none;
+}
+
+/* The tab row owns the panel's close button; the panels keep theirs only when used standalone. */
+.reader-side .outline-head .icon-btn[aria-label='关闭目录'],
+.reader-side .ai-head .icon-btn[aria-label='关闭 AI 面板'],
+.reader-side .knowledge-panel-head .icon-btn[aria-label='关闭相关知识'] {
+  display: none;
+}
+
+/* Panels inside the inspector are flush regions, not floating cards. */
+.reader-side > .outline-panel,
+.reader-side > .ai-panel,
+.reader-side > .knowledge-panel {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* No second title row under the segmented tabs: the outline starts with its marks. */
+.reader-side .outline-head {
+  padding: 2px 8px;
+  border-bottom: 0;
 }
 
 .rail-btn {

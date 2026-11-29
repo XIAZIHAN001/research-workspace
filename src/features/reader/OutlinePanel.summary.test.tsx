@@ -36,7 +36,7 @@ describe('OutlinePanel summary card', () => {
       summaryScope: { pagesSent: 12, pagesTotal: 12, truncated: false },
       summaryOnline: true,
     });
-    fireEvent.click(screen.getByRole('button', { name: '生成摘要卡' }));
+    fireEvent.click(screen.getByRole('button', { name: '生成' }));
     expect(onGenerate).not.toHaveBeenCalled();
     expect(screen.getByText(/整篇论文 12\/12 页/)).toBeTruthy();
     expect(screen.getByText(/将调用在线模型，可能产生费用/)).toBeTruthy();
@@ -69,7 +69,7 @@ describe('OutlinePanel summary card', () => {
 
   it('says what a failure said, in place', () => {
     renderPanel({ summaryNotice: '生成失败：服务未启动' });
-    fireEvent.click(screen.getByRole('button', { name: '生成摘要卡' }));
+    fireEvent.click(screen.getByRole('button', { name: '生成' }));
     expect(screen.getByText('生成失败：服务未启动')).toBeTruthy();
   });
 });

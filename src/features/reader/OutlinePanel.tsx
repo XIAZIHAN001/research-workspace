@@ -4,7 +4,6 @@ import {
   Check,
   ChevronRight,
   CircleCheck,
-  BookMarked,
   FileText,
   Sparkles,
   Download,
@@ -179,7 +178,6 @@ export function OutlinePanel({
   return (
     <aside className="outline-panel" aria-label="论文目录">
       <div className="outline-head">
-        <span className="outline-title">目录</span>
         {counts.length > 0 && <span className="outline-count">{counts.join(' · ')}</span>}
         {onAddBookmark !== undefined && (
           <button
@@ -225,12 +223,6 @@ export function OutlinePanel({
         )}
         {outline.status === 'loading' && <p className="outline-note">正在读取目录…</p>}
         {outline.status === 'error' && <p className="outline-note">目录读取失败。</p>}
-        {outline.status === 'ready' && outline.items.length === 0 && (
-          <p className="outline-note">
-            {hasMarks ? '这份 PDF 没有目录，书签和笔记按位置列在下面。' : '这份 PDF 没有目录。'}
-          </p>
-        )}
-
         {hasMarks && (
           <div className="outline-loose">
             {showTree && <p className="outline-loose-title">未归入章节</p>}
@@ -344,9 +336,23 @@ function SummarySection({
 
   return (
     <section className="outline-summary" aria-label="摘要卡">
-      <p className="outline-loose-title">
-        <FileText size={12} aria-hidden="true" /> 摘要卡
-      </p>
+      <div className="outline-summary-head">
+        <p className="outline-loose-title">
+          <FileText size={12} aria-hidden="true" /> 摘要卡
+        </p>
+        {summary === undefined && onGenerate !== undefined && !confirming && (
+          <button
+            type="button"
+            className="btn btn-quiet"
+            disabled={busy}
+            onClick={() => {
+              setConfirming(true);
+            }}
+          >
+            {busy ? '生成中…' : '生成'}
+          </button>
+        )}
+      </div>
       {summary !== undefined && (
         <>
           <p className="outline-summary-text">{summary.text}</p>
@@ -389,44 +395,25 @@ function SummarySection({
             </button>
           </div>
         </div>
-      ) : onGenerate !== undefined ? (
-        summary === undefined ? (
-          <div className="outline-summary-confirm">
-            <p className="outline-note">一句话看懂这篇论文：问题、方法、结论。</p>
-            <div className="outline-mark-actions">
-              <button
-                type="button"
-                className="btn btn-quiet"
-                disabled={busy}
-                onClick={() => {
-                  setConfirming(true);
-                }}
-              >
-                <Sparkles size={12} aria-hidden="true" />
-                生成摘要卡
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="outline-mark-actions outline-summary-actions">
-            <button
-              type="button"
-              className="btn btn-quiet"
-              disabled={busy}
-              onClick={() => {
-                setConfirming(true);
-              }}
-            >
-              <Sparkles size={12} aria-hidden="true" />
-              重新生成
+      ) : summary !== undefined ? (
+        <div className="outline-mark-actions outline-summary-actions">
+          <button
+            type="button"
+            className="btn btn-quiet"
+            disabled={busy}
+            onClick={() => {
+              setConfirming(true);
+            }}
+          >
+            <Sparkles size={12} aria-hidden="true" />
+            重新生成
+          </button>
+          {onClear !== undefined && (
+            <button type="button" className="btn btn-quiet" onClick={onClear}>
+              移除
             </button>
-            {onClear !== undefined && (
-              <button type="button" className="btn btn-quiet" onClick={onClear}>
-                移除
-              </button>
-            )}
-          </div>
-        )
+          )}
+        </div>
       ) : null}
       {notice !== null && (
         <p className="outline-note" role="status">
@@ -476,10 +463,21 @@ function GlossarySection({
 
   return (
     <section className="outline-glossary" aria-label="术语表">
-      <p className="outline-loose-title">术语表（{String(sorted.length)}）</p>
-      {sorted.length === 0 && !editingNew && (
-        <p className="outline-note">阅读时选中一个缩写或名词，点「术语」，就能在这里查到它。</p>
-      )}
+      <div className="outline-glossary-head">
+        <p className="outline-loose-title">术语表（{String(sorted.length)}）</p>
+        {onAdd !== undefined && !editingNew && (
+          <button
+            type="button"
+            className="btn btn-quiet outline-glossary-add"
+            aria-label="添加术语"
+            onClick={() => {
+              setDraft({ id: null, term: '', definition: '' });
+            }}
+          >
+            + 添加
+          </button>
+        )}
+      </div>
       <ul className="outline-glossary-list">
         {sorted.map((entry) =>
           draft?.id === entry.id && draft !== null ? (
@@ -537,18 +535,6 @@ function GlossarySection({
           />
         )}
       </ul>
-      {onAdd !== undefined && !editingNew && (
-        <button
-          type="button"
-          className="btn btn-quiet outline-glossary-add"
-          onClick={() => {
-            setDraft({ id: null, term: '', definition: '' });
-          }}
-        >
-          <BookMarked size={12} aria-hidden="true" />
-          添加术语
-        </button>
-      )}
     </section>
   );
 }

@@ -1404,13 +1404,13 @@ fn main() {
             #[cfg(target_os = "macos")]
             {
                 // macOS 适配：内容延伸到标题栏之下（Overlay），隐藏标题文字，并把红黄绿
-                // 下移到 34px 拖动条的中间。18/20 是起点，按实际截图微调。
+                // 对齐到 44px 工具栏的垂直中心。16/22 按实际截图微调。
                 // 不设 transparent：窗口级液态玻璃会从标题栏透出桌面，和浅色界面冲突。
                 builder = builder
                     .decorations(true)
                     .title_bar_style(tauri::TitleBarStyle::Overlay)
                     .hidden_title(true)
-                    .traffic_light_position(tauri::LogicalPosition::new(18.0, 20.0));
+                    .traffic_light_position(tauri::LogicalPosition::new(16.0, 22.0));
             }
 
             // Pin WebView2's user data (LocalStorage, IndexedDB, cache) to a stable path
