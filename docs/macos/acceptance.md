@@ -28,24 +28,25 @@ Windows 路径零改动核对（`git diff main --stat`）：
 
 ## 2. 窗口外观（T1、T2）
 
-| 检查项                                  | 结果   | 证据 / 说明                                                                                                                                                              |
-| --------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 窗口存在且尺寸正确                      | 通过   | CGWindowList：owner=`Research Workspace`，layer=0，1280×849                                                                                                              |
-| 系统圆角、无右上角自绘按钮              | 通过   | [01-window-macos.png](./screenshots/01-window-macos.png)：四角为系统圆角，右上角无按钮                                                                                   |
-| 窗口阴影                                | 未验证 | 窗口级截图不含阴影，需要整屏截图或目测                                                                                                                                   |
-| 左上角原生红黄绿、垂直居中、不压侧栏    | 通过   | 像素测量：三个圆点中心 y=17.75，34px 拖动条中心 y=17；左侧留白 78px，未压侧栏                                                                                            |
-| 红色关闭：隐藏窗口、进程与 sidecar 保留 | 通过   | 点 AXCloseButton 后窗口从 on-screen 列表消失，主进程与 sidecar 各 1 个                                                                                                   |
-| 黄色最小化：可最小化并恢复              | 通过   | 点 AXMinimizeButton 后无 on-screen 窗口；再次 `open` 后窗口恢复（`focus_main_window` 执行 unminimize）                                                                   |
-| 绿色缩放：窗口在正常与最大化间切换      | 通过   | AXZoomButton 往返后尺寸 1280×849 ↔ 1352×849                                                                                                                              |
-| 绿色系统全屏：进入/退出，红绿灯隐藏     | 通过   | View → Toggle Full Screen 后 `AXFullScreen=true`，红绿灯消失；再次切换恢复                                                                                               |
-| Option+点绿色缩放                       | 未验证 | 未单独发送 Option+click                                                                                                                                                  |
-| 全屏下拖动条收起、退出恢复              | 通过   | [02-fullscreen-macos.png](./screenshots/02-fullscreen-macos.png)；内容相对窗口顶部偏移普通态 39.5px，全屏态同为 39.5px                                                   |
-| 拖动条拖动                              | 通过   | CGEvent 拖拽后窗口 x 从 15 移到 96                                                                                                                                       |
-| 双击拖动条缩放                          | 通过   | 双击后窗口宽度 1280 → 1352                                                                                                                                               |
-| 浅色/深色/纯黑三主题下无接缝            | 通过   | [01](./screenshots/01-window-macos.png)、[03](./screenshots/03-dark-macos.png)、[04](./screenshots/04-black-macos.png)；拖动条底色与页面一致                             |
-| 最小尺寸 960×640 布局                   | 通过   | [05-min-size-macos.png](./screenshots/05-min-size-macos.png)：侧栏与主内容正常，无溢出                                                                                   |
-| 侧栏收起：展开按钮与顶部留白            | 通过   | 展开按钮移入 34px 窗口条（红绿灯右侧），不再与标题栏重叠；桌面壳取消 44px 预留，内容紧贴窗口条；[12-titlebar-sidebar-fix.png](./screenshots/12-titlebar-sidebar-fix.png) |
-| 全屏侧栏开关                            | 通过   | View 菜单新增“显示/隐藏侧栏”，全屏下可展开/收起；页面标题栏保持收起，无顶部空白；[13-fullscreen-no-top-gap.png](./screenshots/13-fullscreen-no-top-gap.png)              |
+| 检查项                                  | 结果   | 证据 / 说明                                                                                                                                                                    |
+| --------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 窗口存在且尺寸正确                      | 通过   | CGWindowList：owner=`Research Workspace`，layer=0，1280×849                                                                                                                    |
+| 系统圆角、无右上角自绘按钮              | 通过   | [01-window-macos.png](./screenshots/01-window-macos.png)：四角为系统圆角，右上角无按钮                                                                                         |
+| 窗口阴影                                | 未验证 | 窗口级截图不含阴影，需要整屏截图或目测                                                                                                                                         |
+| 左上角原生红黄绿、垂直居中、不压侧栏    | 通过   | 像素测量：三个圆点中心 y=17.75，34px 拖动条中心 y=17；左侧留白 78px，未压侧栏                                                                                                  |
+| 红色关闭：隐藏窗口、进程与 sidecar 保留 | 通过   | 点 AXCloseButton 后窗口从 on-screen 列表消失，主进程与 sidecar 各 1 个                                                                                                         |
+| 黄色最小化：可最小化并恢复              | 通过   | 点 AXMinimizeButton 后无 on-screen 窗口；再次 `open` 后窗口恢复（`focus_main_window` 执行 unminimize）                                                                         |
+| 绿色缩放：窗口在正常与最大化间切换      | 通过   | AXZoomButton 往返后尺寸 1280×849 ↔ 1352×849                                                                                                                                    |
+| 绿色系统全屏：进入/退出，红绿灯隐藏     | 通过   | View → Toggle Full Screen 后 `AXFullScreen=true`，红绿灯消失；再次切换恢复                                                                                                     |
+| Option+点绿色缩放                       | 未验证 | 未单独发送 Option+click                                                                                                                                                        |
+| 全屏下拖动条收起、退出恢复              | 通过   | [02-fullscreen-macos.png](./screenshots/02-fullscreen-macos.png)；内容相对窗口顶部偏移普通态 39.5px，全屏态同为 39.5px                                                         |
+| 拖动条拖动                              | 通过   | CGEvent 拖拽后窗口 x 从 15 移到 96                                                                                                                                             |
+| 双击拖动条缩放                          | 通过   | 双击后窗口宽度 1280 → 1352                                                                                                                                                     |
+| 浅色/深色/纯黑三主题下无接缝            | 通过   | [01](./screenshots/01-window-macos.png)、[03](./screenshots/03-dark-macos.png)、[04](./screenshots/04-black-macos.png)；拖动条底色与页面一致                                   |
+| 最小尺寸 960×640 布局                   | 通过   | [05-min-size-macos.png](./screenshots/05-min-size-macos.png)：侧栏与主内容正常，无溢出                                                                                         |
+| 侧栏收起：展开按钮与顶部留白            | 通过   | 展开按钮移入 34px 窗口条（红绿灯右侧），不再与标题栏重叠；桌面壳取消 44px 预留，内容紧贴窗口条；[12-titlebar-sidebar-fix.png](./screenshots/12-titlebar-sidebar-fix.png)       |
+| 全屏侧栏开关                            | 通过   | View 菜单新增“显示/隐藏侧栏”，全屏下可展开/收起；页面标题栏保持收起，无顶部空白；[13-fullscreen-no-top-gap.png](./screenshots/13-fullscreen-no-top-gap.png)                    |
+| 复习页左右留白                          | 通过   | 内容与论文库/笔记页共用 920px 居中容器、24px 内边距；1280×849 下标题距主面板左缘 74px，计数距右缘 74px；[14-review-page-padding.png](./screenshots/14-review-page-padding.png) |
 
 ## 3. 功能（T3、T4）
 

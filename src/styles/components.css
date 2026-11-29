@@ -1843,7 +1843,8 @@ button.row-main:active {
 /* --- Library -------------------------------------------------------------- */
 
 .library,
-.notes-page {
+.notes-page,
+.review-page {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -2341,8 +2342,6 @@ button.row-main:active {
 /* ---- Review (spaced repetition) -------------------------------------------- */
 
 .review-page {
-  display: flex;
-  flex-direction: column;
   gap: 16px;
 }
 
