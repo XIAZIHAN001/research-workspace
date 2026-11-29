@@ -40,8 +40,9 @@
   --scroll-edge-from: var(--color-bg-sidebar);
 }
 
+/* `.main` 是白纸面板，不是灰色页面；用页面底色会在无溢出时留下一条灰带。 */
 .main {
-  --scroll-edge-from: var(--color-bg-app);
+  --scroll-edge-from: var(--sheet);
 }
 
 .ai-scroll::before,
