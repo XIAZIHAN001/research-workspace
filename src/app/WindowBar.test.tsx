@@ -88,6 +88,22 @@ describe('WindowBar', () => {
     notifyResized?.();
     expect(await screen.findByRole('button', { name: '最大化' })).toBeInTheDocument();
   });
+
+  it('puts the sidebar toggle in the window bar when the sidebar is closed', async () => {
+    const user = userEvent.setup();
+    const onOpenSidebar = vi.fn();
+    render(<WindowBar sidebarOpen={false} onOpenSidebar={onOpenSidebar} />);
+
+    const expand = screen.getByRole('button', { name: '展开侧栏' });
+    expect(screen.getByRole('button', { name: '关闭窗口' })).toBeInTheDocument();
+    await user.click(expand);
+    expect(onOpenSidebar).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides the sidebar toggle while the sidebar is open', () => {
+    render(<WindowBar sidebarOpen onOpenSidebar={() => {}} />);
+    expect(screen.queryByRole('button', { name: '展开侧栏' })).not.toBeInTheDocument();
+  });
 });
 
 describe('WindowBar on macOS', () => {

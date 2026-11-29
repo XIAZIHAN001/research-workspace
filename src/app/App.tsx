@@ -65,6 +65,7 @@ import { useLayoutPreset } from './useLayoutPreset';
 import { WindowBar } from './WindowBar';
 import { isDesktopApp } from '../services/desktop/aiService';
 import { isMacOS } from '../services/desktop/platform';
+import { listen } from '@tauri-apps/api/event';
 
 interface AppProps {
   store: ProjectsStore;
@@ -141,6 +142,8 @@ export function App({
   const appearance = useAppearancePrefs();
   const layout = useLayoutPreset();
   const sidebar = useSidebar();
+  const toggleSidebar = sidebar.toggle;
+  const desktop = isDesktopApp();
   // The paper preference is owned here so the reader's toolbar and Settings › 阅读偏好 are
   // one state, not two that can drift apart while both are mounted.
   const paperMode = usePaperMode(theme.resolved);
@@ -204,6 +207,23 @@ export function App({
       delete document.documentElement.dataset.platform;
     };
   }, []);
+
+  // macOS 适配：全屏时页面标题栏收起，侧栏开关由系统菜单栏的“显示/隐藏侧栏”触发。
+  useEffect(() => {
+    if (!desktop) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listen('rw:toggle-sidebar', () => {
+      toggleSidebar();
+    }).then((stop) => {
+      if (disposed) stop();
+      else unlisten = stop;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [desktop, toggleSidebar]);
 
   useEffect(() => {
     for (const paper of Object.values(papers)) {
@@ -567,7 +587,7 @@ export function App({
       )}
 
       <main className="main">
-        {!sidebar.open && (
+        {!sidebar.open && !desktop && (
           <button
             type="button"
             className="icon-btn reopen glass"
@@ -1076,11 +1096,16 @@ export function App({
   // The desktop build hides the native title bar (see `decorations(false)` in Rust), so the
   // window controls live in the page instead. In a browser there is no window to control and
   // the strip would be a decoration with nothing behind it, so it is not rendered at all.
-  if (!isDesktopApp()) return shell;
+  if (!desktop) return shell;
 
   return (
     <div className="desktop-frame">
-      <WindowBar />
+      <WindowBar
+        sidebarOpen={sidebar.open}
+        onOpenSidebar={() => {
+          sidebar.setOpen(true);
+        }}
+      />
       {shell}
     </div>
   );

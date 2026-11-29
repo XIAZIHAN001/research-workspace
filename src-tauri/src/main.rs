@@ -1350,6 +1350,42 @@ fn main() {
                 runtime.settings = settings;
             }
 
+            // macOS 适配：全屏时页面标题栏收起，把侧栏开关放进系统菜单栏的 View 菜单。
+            // 只追加一项，默认菜单的 Cmd+C/V/Q 等仍然保留。
+            #[cfg(target_os = "macos")]
+            {
+                let menu = match app.menu() {
+                    Some(menu) => Some(menu),
+                    None => tauri::menu::Menu::default(app.handle()).ok(),
+                };
+                if let Some(menu) = menu {
+                    if let Ok(items) = menu.items() {
+                        for item in items {
+                            if let tauri::menu::MenuItemKind::Submenu(submenu) = item {
+                                if submenu.text().ok().as_deref() == Some("View") {
+                                    if let Ok(separator) =
+                                        tauri::menu::PredefinedMenuItem::separator(app.handle())
+                                    {
+                                        let _ = submenu.append(&separator);
+                                    }
+                                    if let Ok(toggle) = tauri::menu::MenuItem::with_id(
+                                        app.handle(),
+                                        "toggle-sidebar",
+                                        "显示/隐藏侧栏",
+                                        true,
+                                        None::<&str>,
+                                    ) {
+                                        let _ = submenu.append(&toggle);
+                                    }
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    let _ = app.set_menu(menu);
+                }
+            }
+
             let mut builder = tauri::WebviewWindowBuilder::new(
                 app,
                 "main",
@@ -1417,6 +1453,12 @@ fn main() {
                     api.prevent_close();
                     let _ = window.hide();
                 }
+            }
+        });
+        // 系统菜单栏的“显示/隐藏侧栏”只负责转发，状态由前端统一维护。
+        app_builder = app_builder.on_menu_event(|app, event| {
+            if event.id().as_ref() == "toggle-sidebar" {
+                let _ = app.emit("rw:toggle-sidebar", ());
             }
         });
     }

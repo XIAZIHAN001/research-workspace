@@ -203,6 +203,14 @@
   padding-top: 44px;
 }
 
+/*
+ * 桌面壳把侧栏开关放进了窗口拖动条，内容区不再需要为浮动按钮预留一条空白。
+ * 浏览器没有窗口条，仍保留上面的 44px。
+ */
+.desktop-frame .app[data-sidebar='closed'] .main {
+  padding-top: 0;
+}
+
 .main > .reopen {
   position: fixed;
   top: 22px;

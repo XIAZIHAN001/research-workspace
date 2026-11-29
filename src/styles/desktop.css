@@ -350,6 +350,7 @@
 }
 
 .window-bar {
+  position: relative;
   display: flex;
   flex: none;
   align-items: center;
@@ -359,6 +360,37 @@
   background: var(--bg-base);
   user-select: none;
   -webkit-user-select: none;
+}
+
+/*
+ * 侧栏关闭时，展开按钮放在窗口拖动条里。
+ * 它不参与 flex 布局，避免挤动右侧的窗口按钮；位置在红绿灯之后由 macOS 规则覆盖。
+ */
+.window-bar__expand {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-3);
+  cursor: default;
+  transform: translateY(-50%);
+}
+
+.window-bar__expand:hover {
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  color: var(--text);
+}
+
+.window-bar__expand:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 
 .window-bar__buttons {
@@ -403,6 +435,11 @@ html[data-platform='macos'] .window-bar {
   height: 34px;
   padding-right: 0;
   padding-left: 78px;
+}
+
+/* 红绿灯占位之后放展开按钮，避免压住系统按钮。 */
+html[data-platform='macos'] .window-bar__expand {
+  left: 88px;
 }
 
 /* macOS 适配：系统全屏时红绿灯隐藏，拖动条一并收起。 */
