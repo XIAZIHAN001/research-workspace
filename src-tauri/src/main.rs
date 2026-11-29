@@ -1374,6 +1374,18 @@ fn main() {
                 builder = builder.data_directory(webview_data);
             }
 
+            // macOS 适配：WKWebView 在没有下载处理器时会取消 `<a download>`（wry 的
+            // navigation_policy 对 shouldPerformDownload 返回 Cancel），导出会静默失败。
+            // 只放行页面自己用 createObjectURL 生成的 blob: 地址，其余一律拒绝，
+            // 保持 main.rs 头部"只启动 sidecar"的最小权限边界。
+            #[cfg(target_os = "macos")]
+            {
+                builder = builder.on_download(|_webview, event| match event {
+                    tauri::webview::DownloadEvent::Requested { url, .. } => url.scheme() == "blob",
+                    _ => true,
+                });
+            }
+
             builder.build()?;
 
             let handle = app.handle().clone();
