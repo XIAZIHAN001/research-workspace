@@ -1405,7 +1405,7 @@ fn main() {
             {
                 // macOS 适配：内容延伸到标题栏之下（Overlay），隐藏标题文字，并把红黄绿
                 // 下移到 34px 拖动条的中间。18/20 是起点，按实际截图微调。
-                // 不启用 macos-private-api，也不设 transparent。
+                // 不设 transparent：窗口级液态玻璃会从标题栏透出桌面，和浅色界面冲突。
                 builder = builder
                     .decorations(true)
                     .title_bar_style(tauri::TitleBarStyle::Overlay)

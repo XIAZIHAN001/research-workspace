@@ -66,6 +66,7 @@ import { WindowBar } from './WindowBar';
 import { isDesktopApp } from '../services/desktop/aiService';
 import { isMacOS } from '../services/desktop/platform';
 import { listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 
 interface AppProps {
   store: ProjectsStore;
@@ -207,6 +208,17 @@ export function App({
       delete document.documentElement.dataset.platform;
     };
   }, []);
+
+  // macOS 适配：让原生窗口外观跟随应用主题（连续深浅档位只映射到 light / dark）。
+  // 红黄绿、系统菜单与原生文件选择器因此不会在浅色界面里保持深色。
+  useEffect(() => {
+    if (!desktop || !isMacOS()) return;
+    void getCurrentWindow()
+      .setTheme(theme.resolved)
+      .catch(() => {
+        /* 窗口外观设置失败不影响页面主题。 */
+      });
+  }, [desktop, theme.resolved]);
 
   // macOS 适配：全屏时页面标题栏收起，侧栏开关由系统菜单栏的“显示/隐藏侧栏”触发。
   useEffect(() => {
