@@ -1316,7 +1316,7 @@ fn focus_main_window(app: &AppHandle) {
 fn main() {
     let manager = AiManager::new();
 
-    let app = tauri::Builder::default()
+    let mut app_builder = tauri::Builder::default()
         // The single-instance guard must be the first plugin: it needs to decide whether this
         // process is allowed to continue before any window or sidecar is created. It keys on
         // the bundle identifier, so the dev build (com.researchworkspace.desktop.dev) is a
@@ -1405,7 +1405,23 @@ fn main() {
             let manager = app.state::<AiManager>().inner().clone();
             start_service(&handle, &manager);
             Ok(())
-        })
+        });
+
+    // macOS 适配：红色关闭按钮与 Cmd+W 只隐藏窗口，Cmd+Q 才退出应用（D2）。
+    // 隐藏后 sidecar 继续运行，点 Dock 图标由下面的 RunEvent::Reopen 恢复窗口。
+    #[cfg(target_os = "macos")]
+    {
+        app_builder = app_builder.on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        });
+    }
+
+    let app = app_builder
         .build(tauri::generate_context!())
         .expect("failed to build the Research Workspace desktop application");
 
@@ -1413,6 +1429,17 @@ fn main() {
         if let RunEvent::Exit = event {
             if let Some(manager) = handle.try_state::<AiManager>() {
                 manager.shutdown();
+            }
+        }
+        // macOS 适配：点 Dock 图标时，若没有可见窗口，复用现有的 focus_main_window。
+        #[cfg(target_os = "macos")]
+        if let RunEvent::Reopen {
+            has_visible_windows,
+            ..
+        } = event
+        {
+            if !has_visible_windows {
+                focus_main_window(handle);
             }
         }
     });
