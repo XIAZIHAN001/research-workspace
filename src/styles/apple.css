@@ -1092,7 +1092,7 @@ html[data-platform='macos'] .app[data-fullscreen='true'] .reader-bar[data-sideba
 
 .reader-page-total,
 .reader-zoom-value {
-  color: var(--text-3);
+  color: var(--text-2);
   font-size: var(--fs-caption);
 }
 
@@ -1254,7 +1254,7 @@ html[data-platform='macos'] .app[data-fullscreen='true'] .reader-bar[data-sideba
   border-radius: 5px;
   background: transparent;
   box-shadow: none;
-  color: var(--text-3);
+  color: var(--text-2);
   font-size: var(--fs-caption);
   white-space: nowrap;
 }
