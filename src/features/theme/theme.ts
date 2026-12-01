@@ -69,6 +69,19 @@ export function resolveTheme(pref: ThemePref, systemDark: boolean): ResolvedThem
   return pref;
 }
 
+/**
+ * The native window appearance the app should write, or null to release the override.
+ *
+ * 「跟随系统」必须返回 null 而不是 resolved：桌面 WebView 的 `prefers-color-scheme`
+ * 反映的是**窗口外观**，不是真实系统。一旦应用把 'light' 写进窗口，matchMedia 就
+ * 永远返回浅色——「跟随系统」会一直停在被覆盖的旧值上。返回 null（Tauri
+ * `setTheme(null)`）让窗口恢复继承系统外观，matchMedia 才能重新读到真实系统，
+ * 也才能随系统切换自动更新。
+ */
+export function nativeThemeFor(pref: ThemePref, resolved: ResolvedTheme): 'light' | 'dark' | null {
+  return pref === 'system' ? null : resolved;
+}
+
 const hex = (channel: number): string =>
   Math.min(255, Math.max(0, channel)).toString(16).padStart(2, '0');
 

@@ -8,6 +8,7 @@ import { useProjects } from '../features/projects/useProjects';
 import { HomeView } from '../features/home/HomeView';
 import { useAvatar } from '../features/home/useAvatar';
 import { useTheme } from '../features/theme/useTheme';
+import { nativeThemeFor } from '../features/theme/theme';
 import { useAppearancePrefs } from '../features/theme/useAppearancePrefs';
 import { EditPaperDialog } from '../features/papers/EditPaperDialog';
 import { ImportPaperDialog } from '../features/library/ImportPaperDialog';
@@ -205,14 +206,17 @@ export function App({
 
   // macOS 适配：让原生窗口外观跟随应用主题（连续深浅档位只映射到 light / dark）。
   // 红黄绿、系统菜单与原生文件选择器因此不会在浅色界面里保持深色。
+  //
+  // 「跟随系统」写入 null（释放覆盖）而不是 resolved——见 theme.ts 的 nativeThemeFor：
+  // WebView 的 prefers-color-scheme 反映窗口外观，覆盖过之后跟随系统就读不到真实系统了。
   useEffect(() => {
     if (!desktop || !isMacOS()) return;
     void getCurrentWindow()
-      .setTheme(theme.resolved)
+      .setTheme(nativeThemeFor(theme.pref, theme.resolved))
       .catch(() => {
         /* 窗口外观设置失败不影响页面主题。 */
       });
-  }, [desktop, theme.resolved]);
+  }, [desktop, theme.pref, theme.resolved]);
 
   // macOS 适配：全屏时不再需要红绿灯安全区，侧栏顶部恢复普通行高。
   const [fullscreen, setFullscreen] = useState(false);

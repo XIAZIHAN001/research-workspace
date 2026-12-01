@@ -13,6 +13,7 @@ import {
   DEFAULT_DARK_LEVEL,
   LEGACY_GRAPHITE_LEVEL,
   levelPreset,
+  nativeThemeFor,
   parseThemeLevel,
   parseThemePref,
   parseThemeStyle,
@@ -29,6 +30,20 @@ function channels(color: string): [number, number, number] {
     Number.parseInt(color.slice(5, 7), 16),
   ];
 }
+
+describe('nativeThemeFor', () => {
+  it('releases the native override on follow-system so matchMedia reads the real OS value', () => {
+    // 跟随系统：必须返回 null（setTheme(null) 恢复继承系统外观）。
+    // 写入 resolved 会让 WebView 的 prefers-color-scheme 停在被覆盖的旧值上。
+    expect(nativeThemeFor('system', 'dark')).toBeNull();
+    expect(nativeThemeFor('system', 'light')).toBeNull();
+  });
+
+  it('writes the resolved theme for explicit light/dark preferences', () => {
+    expect(nativeThemeFor('light', 'light')).toBe('light');
+    expect(nativeThemeFor('dark', 'dark')).toBe('dark');
+  });
+});
 
 describe('parseThemePref', () => {
   it.each([
