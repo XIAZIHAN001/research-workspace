@@ -751,6 +751,12 @@ export function App({
               onClearCitedWorks={() => {
                 actions.updatePaper(readingPaper.id, { citedWorks: null });
               }}
+              onSaveReproduction={(plan) => {
+                actions.updatePaper(readingPaper.id, { reproduction: plan });
+              }}
+              onClearReproduction={() => {
+                actions.updatePaper(readingPaper.id, { reproduction: null });
+              }}
               onAddCitedWork={
                 selected === null
                   ? undefined

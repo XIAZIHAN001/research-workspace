@@ -16,12 +16,16 @@ import {
   X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { FlaskConical, ListChecks, TriangleAlert } from 'lucide-react';
 import {
   CITED_WORK_ROLE_LABEL,
   type CitedWorkItem,
   type PaperCitedWorksBrief,
 } from '../../domain/papers';
 import type { PaperSummary } from '../../domain/papers';
+import type { PaperReproduction, ReproductionStep } from '../../domain/reproduction';
+import { REPRODUCTION_STEP_KIND_LABEL } from '../../domain/reproduction';
+import type { ReproductionProgress } from './useReproduction';
 import { defaultBookmarkLabel, sortBookmarks, type Bookmark } from '../../domain/bookmark';
 import { ANNOTATION_KIND_LABEL, type Annotation } from '../../domain/annotation';
 import {
@@ -113,6 +117,22 @@ interface OutlinePanelProps {
   onClearCitedWorks?: () => void;
   /** 论文属于某个项目时提供：把被引文献作为关联论文加入当前项目。 */
   onAddCitedWork?: (item: CitedWorkItem) => void;
+  /** 已生成的复现计划（环境卡 + 可勾选步骤 + 坑预警）。 */
+  reproduction?: PaperReproduction;
+  /** 计划生成自另一份 PDF：保留展示，但提示重新生成。 */
+  reproductionStale?: boolean;
+  /** 生成进度。 */
+  reproductionProgress?: ReproductionProgress | null;
+  /** 在线服务时，确认行会说明可能产生费用。 */
+  reproductionOnline?: boolean;
+  /** 生成复现计划（一次全文请求）。 */
+  onGenerateReproduction?: () => void;
+  onCancelReproduction?: () => void;
+  onClearReproduction?: () => void;
+  /** 勾选/取消一个步骤（读者自己的进度，随论文持久化）。 */
+  onToggleReproductionStep?: (stepId: string) => void;
+  /** 就某一步向 AI 追问（打开 AI 面板并带着整份计划的上下文）。 */
+  onAskReproductionStep?: (step: ReproductionStep) => void;
 }
 
 /**
@@ -169,6 +189,15 @@ export function OutlinePanel({
   onCancelCitedWorks,
   onClearCitedWorks,
   onAddCitedWork,
+  reproduction,
+  reproductionStale = false,
+  reproductionProgress = null,
+  reproductionOnline = false,
+  onGenerateReproduction,
+  onCancelReproduction,
+  onClearReproduction,
+  onToggleReproductionStep,
+  onAskReproductionStep,
 }: OutlinePanelProps) {
   const [expanded, setExpanded] = useState<ReadonlySet<string> | null>(null);
   const activeId = useMemo(
@@ -279,6 +308,19 @@ export function OutlinePanel({
             onJump={onJump}
           />
         )}
+        {onGenerateReproduction !== undefined && (
+          <ReproductionSection
+            plan={reproduction}
+            stale={reproductionStale}
+            progress={reproductionProgress}
+            online={reproductionOnline}
+            onGenerate={onGenerateReproduction}
+            onCancel={onCancelReproduction}
+            onClear={onClearReproduction}
+            onToggleStep={onToggleReproductionStep}
+            onAskStep={onAskReproductionStep}
+          />
+        )}
         {hasMarks && (
           <div className="outline-loose">
             {showTree && <p className="outline-loose-title">未归入章节</p>}
@@ -347,6 +389,251 @@ export function OutlinePanel({
         />
       </div>
     </aside>
+  );
+}
+
+/**
+ * 复现助手：环境卡、可勾选的步骤清单、每一步的坑预警与全局坑预警。
+ *
+ * 与摘要卡同一个两段式约定：第一次点击只是打开确认（说明会发送全文、是否产生
+ * 费用），「开始生成」才真正发出请求。生成后的 `done` 勾选是读者自己的进度，
+ * 随论文持久化；「就这一步追问」把读者带进 AI 面板，带着整份计划的上下文提问。
+ */
+function ReproductionSection({
+  plan,
+  stale,
+  progress,
+  online,
+  onGenerate,
+  onCancel,
+  onClear,
+  onToggleStep,
+  onAskStep,
+}: {
+  plan: PaperReproduction | undefined;
+  stale: boolean;
+  progress: ReproductionProgress | null;
+  online: boolean;
+  onGenerate?: () => void;
+  onCancel?: () => void;
+  onClear?: () => void;
+  onToggleStep?: (stepId: string) => void;
+  onAskStep?: (step: ReproductionStep) => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const generating = progress?.phase === 'generating';
+  const notice = progress?.phase === 'error' ? progress.notice : null;
+
+  const head = (
+    <div className="outline-summary-head">
+      <p className="outline-loose-title">
+        <FlaskConical size={12} aria-hidden="true" /> 复现助手
+      </p>
+    </div>
+  );
+
+  if (generating) {
+    return (
+      <section className="outline-cited" aria-label="复现助手">
+        {head}
+        <p className="outline-note" role="status">
+          正在按全文生成复现计划：环境、步骤与坑预警…
+        </p>
+        {onCancel !== undefined && (
+          <div className="outline-section-actions">
+            <button
+              type="button"
+              className="btn btn-quiet"
+              onClick={() => {
+                onCancel();
+              }}
+            >
+              取消
+            </button>
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  if (plan === undefined) {
+    return (
+      <section className="outline-cited" aria-label="复现助手">
+        {head}
+        <p className="outline-note">
+          按全文生成一份复现计划：复现环境、按顺序的步骤清单、每一步可能踩的坑。生成一次随论文保存，步骤可以勾进度，也能就某一步继续追问。
+        </p>
+        {confirming ? (
+          <>
+            <p className="outline-note">
+              将把整篇论文的提取文本发给模型（
+              {online ? '在线生成，可能产生费用' : '本地模拟，不产生任何费用'}
+              ）。论文没给的信息会标注「论文未给出」，不会编造数值或仓库链接。
+            </p>
+            <div className="outline-section-actions">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  setConfirming(false);
+                  onGenerate?.();
+                }}
+              >
+                开始生成
+              </button>
+              <button
+                type="button"
+                className="btn btn-quiet"
+                onClick={() => {
+                  setConfirming(false);
+                }}
+              >
+                取消
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className="outline-section-actions">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setConfirming(true);
+              }}
+            >
+              <Sparkles size={12} aria-hidden="true" /> 生成复现计划
+            </button>
+          </div>
+        )}
+        {notice !== null && (
+          <p className="outline-note" role="status">
+            {notice}
+          </p>
+        )}
+      </section>
+    );
+  }
+
+  const doneCount = plan.steps.filter((step) => step.done).length;
+  const percent = plan.steps.length === 0 ? 0 : Math.round((doneCount / plan.steps.length) * 100);
+  const env = plan.environment;
+  const hasEnv =
+    env.language !== undefined ||
+    env.framework !== undefined ||
+    env.code !== undefined ||
+    env.requirements.length > 0;
+
+  return (
+    <section className="outline-cited" aria-label="复现助手">
+      {head}
+      {stale && (
+        <p className="outline-note ai-warn">
+          <TriangleAlert size={12} aria-hidden="true" /> PDF
+          已更换，这份计划描述的还是旧文件，建议重新生成。
+        </p>
+      )}
+      {hasEnv && (
+        <div className="outline-repro-env">
+          <p className="outline-loose-title">
+            <ListChecks size={12} aria-hidden="true" /> 复现环境
+          </p>
+          <ul>
+            {env.language !== undefined && <li>语言/框架：{env.language}</li>}
+            {env.framework !== undefined && <li>方法框架：{env.framework}</li>}
+            {env.requirements.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+            {env.code !== undefined && <li>代码：{env.code}</li>}
+          </ul>
+        </div>
+      )}
+      <div className="outline-repro-progress" data-stale={stale}>
+        <span>
+          进度 {String(doneCount)}/{String(plan.steps.length)}
+        </span>
+        <div className="outline-repro-progress-bar">
+          <i style={{ width: `${String(percent)}%` }} />
+        </div>
+      </div>
+      <ol className="outline-repro-steps">
+        {plan.steps.map((step) => (
+          <li key={step.id} className="outline-repro-step" data-done={step.done}>
+            <label className="outline-repro-step-head">
+              <input
+                type="checkbox"
+                checked={step.done}
+                onChange={() => {
+                  onToggleStep?.(step.id);
+                }}
+              />
+              <span className="outline-repro-step-title">{step.title}</span>
+              <span className="role-chip">{REPRODUCTION_STEP_KIND_LABEL[step.kind]}</span>
+            </label>
+            <p className="outline-repro-step-detail">{step.detail}</p>
+            {step.pitfalls.length > 0 && (
+              <ul className="outline-repro-pitfalls">
+                {step.pitfalls.map((pitfall) => (
+                  <li key={pitfall}>
+                    <TriangleAlert size={11} aria-hidden="true" /> {pitfall}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {onAskStep !== undefined && (
+              <div className="outline-section-actions">
+                <button
+                  type="button"
+                  className="btn btn-quiet"
+                  onClick={() => {
+                    onAskStep(step);
+                  }}
+                >
+                  就这一步追问
+                </button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ol>
+      {plan.pitfalls.length > 0 && (
+        <div className="outline-repro-env">
+          <p className="outline-loose-title">
+            <TriangleAlert size={12} aria-hidden="true" /> 全局坑预警
+          </p>
+          <ul>
+            {plan.pitfalls.map((pitfall) => (
+              <li key={pitfall}>{pitfall}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <p className="o-prov">
+        <span className="dot" /> {plan.providerLabel} · {plan.model} ·{' '}
+        {new Date(plan.createdAt).toLocaleDateString('zh-Hans-CN')}
+      </p>
+      <div className="outline-section-actions outline-cited-confirm">
+        <button
+          type="button"
+          className="btn btn-quiet"
+          onClick={() => {
+            onGenerate?.();
+          }}
+        >
+          重新生成
+        </button>
+        {onClear !== undefined && (
+          <button
+            type="button"
+            className="btn btn-quiet"
+            onClick={() => {
+              onClear();
+            }}
+          >
+            <Trash2 size={12} aria-hidden="true" /> 清除
+          </button>
+        )}
+      </div>
+    </section>
   );
 }
 

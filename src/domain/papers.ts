@@ -1,4 +1,6 @@
 import { normalizeTitle } from './normalize';
+import type { PaperReproduction } from './reproduction';
+import { MAX_REPRODUCTION_PITFALLS, MAX_REPRODUCTION_STEPS } from './reproduction';
 import type { PaperPdf, PaperReading } from './pdfFile';
 
 /**
@@ -197,6 +199,8 @@ export interface Paper {
   knowledgeBrief?: PaperKnowledgeBrief;
   /** 核心被引文献的定向精要，随 AI 上下文注入，直到重新生成或清除。 */
   citedWorks?: PaperCitedWorksBrief;
+  /** 复现助手：环境卡 + 可勾选步骤清单 + 坑预警，与生成时的文件绑定。 */
+  reproduction?: PaperReproduction;
   /** Epoch milliseconds. */
   createdAt: number;
   /** Epoch milliseconds. */
@@ -238,6 +242,8 @@ export interface PaperEdit {
   knowledgeBrief?: PaperKnowledgeBrief | null;
   /** Sets or clears the cited-works brief; `undefined` leaves it alone. */
   citedWorks?: PaperCitedWorksBrief | null;
+  /** Sets or clears the reproduction plan; `undefined` leaves it alone. */
+  reproduction?: PaperReproduction | null;
 }
 
 export type PaperEditFailure =
@@ -426,6 +432,15 @@ export function applyPaperEdit(
           relevantMechanism: item.relevantMechanism.slice(0, MAX_CITED_WORK_FIELD_CHARS),
           differenceFromCurrent: item.differenceFromCurrent.slice(0, MAX_CITED_WORK_FIELD_CHARS),
         })),
+      };
+  }
+  if (edit.reproduction !== undefined) {
+    if (edit.reproduction === null) delete updated.reproduction;
+    else
+      updated.reproduction = {
+        ...edit.reproduction,
+        steps: edit.reproduction.steps.slice(0, MAX_REPRODUCTION_STEPS),
+        pitfalls: edit.reproduction.pitfalls.slice(0, MAX_REPRODUCTION_PITFALLS),
       };
   }
 

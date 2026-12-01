@@ -118,6 +118,9 @@ import { usePdfOutline } from './usePdfOutline';
 import { usePdfSearch } from './usePdfSearch';
 import { useKnowledgeBrief } from './useKnowledgeBrief';
 import { useCitedWorks } from './useCitedWorks';
+import { useReproduction } from './useReproduction';
+import type { PaperReproduction, ReproductionStep } from '../../domain/reproduction';
+import { REPRODUCTION_STEP_KIND_LABEL } from '../../domain/reproduction';
 import {
   extractCitedWorkCandidates,
   citedWorksContextText,
@@ -147,6 +150,9 @@ interface ReaderViewProps {
   /** Stores the generated cited-works brief on the paper. */
   onSaveCitedWorks?: (brief: PaperCitedWorksBrief) => void;
   onClearCitedWorks?: () => void;
+  /** Stores the reproduction plan (and the reader's per-step progress) on the paper. */
+  onSaveReproduction?: (plan: PaperReproduction) => void;
+  onClearReproduction?: () => void;
   /**
    * Adds a cited work to the current project as a related paper, when the paper was opened
    * from one; undefined (and the button hidden) when opened from the library.
@@ -296,6 +302,8 @@ export function ReaderView({
   onSaveKnowledgeBrief,
   onSaveCitedWorks,
   onClearCitedWorks,
+  onSaveReproduction,
+  onClearReproduction,
   onAddCitedWork,
   aiClient,
   theme,
@@ -558,6 +566,42 @@ export function ReaderView({
   const citedWorksFresh =
     paper.citedWorks !== undefined &&
     (paper.citedWorks.pdfSha256 ?? paper.citedWorks.pdfSha256) === pdfSha256;
+
+  /**
+   * 复现助手：整篇论文 → 一份可勾选的复现计划。生成是显式点击的后果
+   * （OutlinePanel 里的两段式确认），这里只负责调用、保存与勾选进度。
+   */
+  const saveReproduction = useCallback(
+    (plan: PaperReproduction): void => {
+      onSaveReproduction?.(plan);
+    },
+    [onSaveReproduction],
+  );
+  const reproduction = useReproduction(aiClient, saveReproduction);
+  const reproductionStale =
+    paper.reproduction !== undefined && (paper.reproduction.pdfSha256 ?? '') !== pdfSha256;
+  const generateReproduction = useCallback((): void => {
+    if (pdfSha256 === null || !documentText.ready || documentText.pages.length === 0) return;
+    reproduction.start({
+      paperId: paper.id,
+      title: paper.title,
+      pdfSha256,
+      pages: documentText.pages,
+    });
+  }, [reproduction, pdfSha256, documentText.ready, documentText.pages, paper.id, paper.title]);
+  const toggleReproductionStep = useCallback(
+    (stepId: string): void => {
+      const current = paper.reproduction;
+      if (current === undefined) return;
+      onSaveReproduction?.({
+        ...current,
+        steps: current.steps.map((step) =>
+          step.id === stepId ? { ...step, done: !step.done } : step,
+        ),
+      });
+    },
+    [paper.reproduction, onSaveReproduction],
+  );
 
   const identifyCitedWorks = useCallback((): void => {
     if (!documentText.ready || documentText.pages.length === 0) {
@@ -1367,6 +1411,21 @@ export function ReaderView({
   };
 
   /**
+   * 复现追问：带着该步骤的说明打开 AI 面板提问。
+   *
+   * 问题控制在服务端的问题长度上限内，只携带步骤名与说明的核心部分——原文
+   * 上下文由「当前页 + 整篇范围」的既有管线提供，不在这里重复打包。
+   */
+  const askReproductionStep = (step: ReproductionStep): void => {
+    const detail = step.detail.length > 300 ? `${step.detail.slice(0, 300)}…` : step.detail;
+    const pitfalls = step.pitfalls.length > 0 ? `\n已知的坑：${step.pitfalls.join('；')}` : '';
+    askAboutPage(
+      'ask',
+      `我在复现这篇论文，当前步骤「${step.title}」（${REPRODUCTION_STEP_KIND_LABEL[step.kind]}）：${detail}${pitfalls}\n请结合原文讲清这一步的关键参数、命令或伪代码，以及怎么验证这一步做对了。`,
+    );
+  };
+
+  /**
    * Opens the knowledge panel for a selection, or for the page when nothing is selected.
    *
    * This is deliberately local: it assembles the context and reads the existing graph. No
@@ -2125,6 +2184,15 @@ export function ReaderView({
                   onCancelCitedWorks={cancelCitedWorks}
                   onClearCitedWorks={onClearCitedWorks === undefined ? undefined : clearCitedWorks}
                   onAddCitedWork={onAddCitedWork}
+                  reproduction={paper.reproduction}
+                  reproductionStale={reproductionStale}
+                  reproductionProgress={reproduction.state}
+                  reproductionOnline={health?.online === true}
+                  onGenerateReproduction={generateReproduction}
+                  onCancelReproduction={reproduction.cancel}
+                  onClearReproduction={onClearReproduction}
+                  onToggleReproductionStep={toggleReproductionStep}
+                  onAskReproductionStep={askReproductionStep}
                 />
               )}
 

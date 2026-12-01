@@ -2832,3 +2832,128 @@
 .outline-cited-confirm {
   align-self: flex-start;
 }
+
+/* 复现助手：环境卡、步骤清单与坑预警。 */
+.outline-repro-env {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 9px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  background: var(--tile);
+}
+
+.outline-repro-env ul {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding-left: 16px;
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  line-height: 1.5;
+}
+
+.outline-repro-env .outline-loose-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.outline-repro-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+
+.outline-repro-progress-bar {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--tile);
+  overflow: hidden;
+}
+
+.outline-repro-progress-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width var(--dur) var(--ease-out);
+}
+
+.outline-repro-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.outline-repro-step {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 9px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  background: var(--tile);
+}
+
+.outline-repro-step[data-done='true'] .outline-repro-step-title {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+
+.outline-repro-step-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+}
+
+.outline-repro-step-head input[type='checkbox'] {
+  flex: none;
+  accent-color: var(--accent);
+}
+
+.outline-repro-step-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.outline-repro-step-detail {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  line-height: 1.55;
+}
+
+.outline-repro-pitfalls {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding-left: 16px;
+  color: var(--warn);
+  font-size: var(--fs-11);
+  line-height: 1.5;
+}
+
+.outline-repro-pitfalls li {
+  display: flex;
+  gap: 5px;
+  align-items: flex-start;
+}
+
+.outline-repro-pitfalls svg {
+  flex: none;
+  margin-top: 2px;
+}
