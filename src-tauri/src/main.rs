@@ -1313,6 +1313,26 @@ fn focus_main_window(app: &AppHandle) {
     }
 }
 
+#[cfg(target_os = "windows")]
+#[tauri::command]
+fn set_windows_acrylic_theme(
+    window: tauri::WebviewWindow,
+    theme: tauri::Theme,
+    follows_system: bool,
+) -> bool {
+    // Windows 11 的 DWM Acrylic 使用窗口主题。旧版 Windows 则使用显式的颜色。
+    // 系统档释放窗口主题覆盖，让 WebView2 继续收到系统主题变更。
+    if window.set_theme((!follows_system).then_some(theme)).is_err() {
+        return false;
+    }
+    let tint = if theme == tauri::Theme::Dark {
+        (32, 32, 32, 125)
+    } else {
+        (243, 243, 243, 125)
+    };
+    window_vibrancy::apply_acrylic(&window, Some(tint)).is_ok()
+}
+
 fn main() {
     let manager = AiManager::new();
 
@@ -1335,7 +1355,9 @@ fn main() {
             get_ai_settings,
             update_ai_settings,
             list_ai_models,
-            restart_ai_service
+            restart_ai_service,
+            #[cfg(target_os = "windows")]
+            set_windows_acrylic_theme,
         ])
         .setup(|app| {
             let data_dir = app.path().app_local_data_dir()?;
@@ -1431,7 +1453,7 @@ fn main() {
             {
                 let webview_data = data_dir.join("webview");
                 std::fs::create_dir_all(&webview_data)?;
-                builder = builder.data_directory(webview_data);
+                builder = builder.data_directory(webview_data).transparent(true);
             }
 
             // macOS 适配：WKWebView 在没有下载处理器时会取消 `<a download>`（wry 的

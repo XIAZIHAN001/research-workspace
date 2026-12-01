@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { altArrowLabel, modKeyLabel } from '../../services/desktop/platform';
+import { desktopDragRegion, formatShortcut } from '../../services/desktop/platform';
 import type {
   Annotation,
   AnnotationEdit,
@@ -1613,9 +1613,7 @@ export function ReaderView({
         className="reader-bar"
         data-macos={macos ? 'true' : 'false'}
         data-sidebar={sidebarOpen ? 'open' : 'closed'}
-        // macOS：'deep' 让整条工具栏（含子容器之间的空隙与论文标题）都可拖动，
-        // 按钮等可点击元素自动豁免；脚本会在拖动起点 preventDefault，标题不再出现文本光标。
-        data-tauri-drag-region={macos ? 'deep' : undefined}
+        data-tauri-drag-region={desktopDragRegion()}
       >
         <div className="reader-bar-lead">
           {macos && !sidebarOpen && (
@@ -1643,7 +1641,7 @@ export function ReaderView({
                 type="button"
                 className="icon-btn"
                 aria-label="回到上一个阅读位置"
-                title={`上一个位置（${altArrowLabel('←')}）`}
+                title={`上一个位置（${formatShortcut('←', { alt: true })}）`}
                 disabled={!canBack}
                 onClick={goBack}
               >
@@ -1653,7 +1651,7 @@ export function ReaderView({
                 type="button"
                 className="icon-btn"
                 aria-label="前往下一个阅读位置"
-                title={`下一个位置（${altArrowLabel('→')}）`}
+                title={`下一个位置（${formatShortcut('→', { alt: true })}）`}
                 disabled={!canForward}
                 onClick={goForward}
               >
@@ -1668,7 +1666,7 @@ export function ReaderView({
             type="button"
             className="icon-btn"
             aria-label="查找"
-            title={`查找（${modKeyLabel()}F）`}
+            title={`查找（${formatShortcut('F')}）`}
             aria-pressed={findOpen}
             disabled={state.status !== 'ready'}
             onClick={() => {

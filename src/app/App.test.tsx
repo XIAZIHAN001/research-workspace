@@ -1,6 +1,7 @@
-import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
+import { act, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { clearMocks, mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import { createProjectsStore, type ProjectsStore } from '../services/projectsStore';
 import { loadProjects } from '../services/storage';
 import { SCHEMA_VERSION } from '../domain/migrate';
@@ -38,6 +39,8 @@ function setup(options: { store?: ProjectsStore } = {}) {
 const sidebar = () => screen.getByRole('complementary', { name: '项目导航' });
 const projectList = () => within(sidebar()).getByRole('region', { name: '项目' });
 const rowButton = (name: string) => within(projectList()).getByRole('button', { name });
+
+const windowsUserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)';
 
 function fileInput(container: HTMLElement): HTMLInputElement {
   const input = container.querySelector<HTMLInputElement>('input[type="file"]');
@@ -153,6 +156,79 @@ describe('home page', () => {
     await user.click(within(dialog).getByRole('button', { name: '更换形象' }));
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('Windows integration', () => {
+  it('uses Ctrl labels in settings and actually opens global search with Ctrl+K', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(windowsUserAgent);
+    const { user } = setup();
+    const dialog = await openProfile(user);
+
+    expect(within(dialog).getByText('Ctrl + K', { exact: true })).toBeInTheDocument();
+    expect(within(dialog).getByText('Ctrl + F', { exact: true })).toBeInTheDocument();
+    expect(within(dialog).getByText('Ctrl + 0', { exact: true })).toBeInTheDocument();
+    expect(within(dialog).queryByText(/⌘|Cmd/)).not.toBeInTheDocument();
+    expect(document.documentElement).not.toHaveAttribute('data-platform');
+    expect(screen.getByRole('heading', { name: '工作台' }).closest('header')).not.toHaveAttribute(
+      'data-tauri-drag-region',
+    );
+
+    await user.click(within(dialog).getByRole('button', { name: '关闭' }));
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    expect(await screen.findByRole('dialog', { name: '全局检索' })).toBeInTheDocument();
+  });
+
+  it('enables desktop header dragging and falls back to a solid surface when Acrylic fails', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(windowsUserAgent);
+    vi.stubGlobal('isTauri', true);
+    mockWindows('main');
+    const setAcrylic = vi.fn(({ theme }: { theme: string }) => theme === 'light');
+    mockIPC(
+      (command, args) => {
+        if (command === 'set_windows_acrylic_theme') {
+          return setAcrylic(args as { theme: string });
+        }
+        if (command === 'plugin:window|is_maximized') return false;
+        return null;
+      },
+      { shouldMockEvents: true },
+    );
+    const { user, unmount } = setup();
+    const root = document.documentElement;
+
+    try {
+      expect(root).toHaveAttribute('data-platform', 'windows');
+      expect(screen.getByRole('heading', { name: '工作台' }).closest('header')).toHaveAttribute(
+        'data-tauri-drag-region',
+        'deep',
+      );
+      await waitFor(() => {
+        expect(root).toHaveAttribute('data-acrylic', 'true');
+      });
+      expect(setAcrylic).toHaveBeenLastCalledWith({ theme: 'light', followsSystem: true });
+
+      await user.click(within(sidebar()).getByRole('button', { name: '设置' }));
+      const dialog = await screen.findByRole('dialog', { name: '设置' });
+      await user.click(within(dialog).getByRole('button', { name: '深色' }));
+      await waitFor(() => {
+        expect(root).not.toHaveAttribute('data-acrylic');
+      });
+      expect(setAcrylic).toHaveBeenLastCalledWith({ theme: 'dark', followsSystem: false });
+
+      await user.click(within(dialog).getByRole('button', { name: '跟随系统' }));
+      await waitFor(() => {
+        expect(root).toHaveAttribute('data-acrylic', 'true');
+      });
+      expect(setAcrylic).toHaveBeenLastCalledWith({ theme: 'light', followsSystem: true });
+    } finally {
+      await act(() => {
+        unmount();
+      });
+      clearMocks();
+    }
+
+    expect(root).not.toHaveAttribute('data-platform');
   });
 });
 
