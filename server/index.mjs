@@ -36,6 +36,7 @@ import {
   checkOrigin,
   checkPath,
   checkSessionToken,
+  parseByokHeaders,
   readJsonBody,
   sendJson,
 } from './guards.mjs';
@@ -71,10 +72,25 @@ function corsHeaders(origin) {
   };
 }
 
-export function createAiServer({
+/**
+ * The request handler of the AI service, split from the listener so a public web deployment
+ * (serve-app.mjs) can serve the same handler behind its own host/origin boundary.
+ *
+ * @param {object} inputs
+ * @param {object} inputs.config - readConfig() output.
+ * @param {object} [inputs.provider] - A pre-built provider; the default builds one from config.
+ * @param {object} [inputs.log]
+ * @param {Function} [inputs.hostGuard] - Defaults to the loopback checkHost.
+ * @param {Function} [inputs.originGuard] - Defaults to checkOrigin; called with (origin, host, allowed).
+ */
+export function createAiHandler({
   config,
   provider,
   log = createLogger({ enabled: config.logRequests }),
+  hostGuard = checkHost,
+  originGuard = (origin, _host, allowed) => checkOrigin(origin, allowed),
+  // Injectable so tests can watch the per-request provider BYOK builds.
+  createProviderImpl = createProvider,
 }) {
   const chosen = provider ?? createProvider(config);
   // A provider may state that it cannot reach a network even when it is not the mock (the
@@ -82,6 +98,27 @@ export function createAiServer({
   const online = chosen.online ?? chosen.name !== 'mock';
   const limiter = new RateLimiter(LIMITS.requestsPerMinute);
   const gate = new ConcurrencyGate(LIMITS.concurrentRequests);
+
+  /**
+   * Resolves the provider for one model call: the server-configured one, or — only when BYOK is
+   * enabled and the request carries its own validated credentials — a per-request provider.
+   * Nothing about the caller's key outlives this call.
+   */
+  function providerFor(request) {
+    if (config.byok !== true) return { ok: true, call: chosen, byok: false };
+    const parsed = parseByokHeaders(request.headers, config);
+    if (!parsed.ok) return parsed;
+    if (parsed.value === null) return { ok: true, call: chosen, byok: false };
+    const call = createProviderImpl({
+      ...config,
+      provider: parsed.value.provider,
+      baseUrl: parsed.value.baseUrl,
+      model: parsed.value.model,
+      apiKey: parsed.value.apiKey,
+      reasoningEffort: parsed.value.reasoningEffort,
+    });
+    return { ok: true, call, byok: true };
+  }
 
   /**
    * Session accounting for the cost controls.
@@ -230,6 +267,8 @@ export function createAiServer({
         }),
     /** True when a call reaches a paid service. The interface says so before anything is sent. */
     online,
+    /** True when a caller may bring its own provider credentials (public web deployments). */
+    byok: config.byok === true,
     /** The session caps the interface shows and the service enforces. Reset on restart. */
     budget: { ...budget },
     /** The basis of the cost estimate, or an explicit statement that there is none. */
@@ -251,6 +290,9 @@ export function createAiServer({
 
   async function handleAsk(request, response, origin) {
     const started = Date.now();
+    // The server-configured provider until the request's own credentials (BYOK) take over.
+    let call = chosen;
+    let callOnline;
     const url = new URL(request.url ?? '/', 'http://127.0.0.1');
 
     const allowed = limiter.take();
@@ -296,6 +338,21 @@ export function createAiServer({
       }
       const ask = normalized.value;
       const { system, messages } = buildMessages(ask);
+      // BYOK: the caller's own credentials take over for this one call, or a malformed
+      // attempt is refused here — before any budget is reserved or anything is sent.
+      const resolved = providerFor(request);
+      if (!resolved.ok) {
+        sendJson(response, resolved.status, { error: 'bad-byok', message: resolved.message });
+        log.request({
+          method: 'POST',
+          path: url.pathname,
+          status: resolved.status,
+          ms: Date.now() - started,
+        });
+        return;
+      }
+      call = resolved.call;
+      callOnline = call.online ?? call.name !== 'mock';
       const chars = ask.passages.reduce((sum, passage) => sum + passage.text.length, 0);
       const maxTokens = maxTokensForCall();
 
@@ -312,14 +369,14 @@ export function createAiServer({
           path: url.pathname,
           status: 429,
           ms: Date.now() - started,
-          provider: chosen.name,
+          provider: call.name,
         });
         return;
       }
 
       let outcome;
       try {
-        outcome = await chosen.complete({
+        outcome = await call.complete({
           system,
           messages,
           maxTokens,
@@ -342,10 +399,10 @@ export function createAiServer({
 
       const verified = verifyAnswer(outcome.text, ask.passages, { truncated: outcome.truncated });
       const payload = {
-        provider: chosen.name,
-        providerLabel: chosen.label,
-        model: chosen.model,
-        online,
+        provider: call.name,
+        providerLabel: call.label,
+        model: call.model,
+        online: callOnline,
         mode: ask.mode,
         /**
          * How the reply came back, in one word. The interface shows different things for a
@@ -375,8 +432,8 @@ export function createAiServer({
         path: url.pathname,
         status: 200,
         ms: Date.now() - started,
-        provider: chosen.name,
-        model: chosen.model,
+        provider: call.name,
+        model: call.model,
         passages: ask.passages.length,
         chars,
         outputStatus: verified.status,
@@ -403,8 +460,8 @@ export function createAiServer({
         path: url.pathname,
         status,
         ms: Date.now() - started,
-        provider: chosen.name,
-        model: chosen.model,
+        provider: call.name,
+        model: call.model,
       });
     } finally {
       gate.leave();
@@ -420,6 +477,8 @@ export function createAiServer({
    */
   async function handleDifficulties(request, response) {
     const started = Date.now();
+    let call = chosen;
+    let callOnline;
     const url = new URL(request.url ?? '/', 'http://127.0.0.1');
 
     const allowed = limiter.take();
@@ -463,6 +522,19 @@ export function createAiServer({
       }
       const page = normalized.value;
       const { system, messages } = buildDifficultyMessages(page);
+      const resolved = providerFor(request);
+      if (!resolved.ok) {
+        sendJson(response, resolved.status, { error: 'bad-byok', message: resolved.message });
+        log.request({
+          method: 'POST',
+          path: url.pathname,
+          status: resolved.status,
+          ms: Date.now() - started,
+        });
+        return;
+      }
+      call = resolved.call;
+      callOnline = call.online ?? call.name !== 'mock';
       const maxTokens = maxTokensForCall();
 
       const reservation = reserveBudget({
@@ -476,14 +548,14 @@ export function createAiServer({
           path: url.pathname,
           status: 429,
           ms: Date.now() - started,
-          provider: chosen.name,
+          provider: call.name,
         });
         return;
       }
 
       let outcome;
       try {
-        outcome = await chosen.complete({
+        outcome = await call.complete({
           system,
           messages,
           maxTokens,
@@ -503,10 +575,10 @@ export function createAiServer({
 
       const verified = verifySuggestions(outcome.text, page.pageText);
       sendJson(response, 200, {
-        provider: chosen.name,
-        providerLabel: chosen.label,
-        model: chosen.model,
-        online,
+        provider: call.name,
+        providerLabel: call.label,
+        model: call.model,
+        online: callOnline,
         page: page.paper.page,
         rulesVersion: DIFFICULTY_RULES_VERSION,
         status: verified.status,
@@ -520,8 +592,8 @@ export function createAiServer({
         path: url.pathname,
         status: 200,
         ms: Date.now() - started,
-        provider: chosen.name,
-        model: chosen.model,
+        provider: call.name,
+        model: call.model,
         page: page.paper.page,
         chars: page.pageText.length,
         outputStatus: verified.status,
@@ -546,8 +618,8 @@ export function createAiServer({
         path: url.pathname,
         status,
         ms: Date.now() - started,
-        provider: chosen.name,
-        model: chosen.model,
+        provider: call.name,
+        model: call.model,
       });
     } finally {
       gate.leave();
@@ -563,6 +635,8 @@ export function createAiServer({
    */
   async function handleKnowledge(request, response) {
     const started = Date.now();
+    let call = chosen;
+    let callOnline;
     const url = new URL(request.url ?? '/', 'http://127.0.0.1');
 
     const allowed = limiter.take();
@@ -606,6 +680,19 @@ export function createAiServer({
       }
       const knowledgeRequest = normalized.value;
       const { system, messages } = buildKnowledgeMessages(knowledgeRequest);
+      const resolved = providerFor(request);
+      if (!resolved.ok) {
+        sendJson(response, resolved.status, { error: 'bad-byok', message: resolved.message });
+        log.request({
+          method: 'POST',
+          path: url.pathname,
+          status: resolved.status,
+          ms: Date.now() - started,
+        });
+        return;
+      }
+      call = resolved.call;
+      callOnline = call.online ?? call.name !== 'mock';
       const maxTokens = maxTokensForCall();
 
       const reservation = reserveBudget({
@@ -619,14 +706,14 @@ export function createAiServer({
           path: url.pathname,
           status: 429,
           ms: Date.now() - started,
-          provider: chosen.name,
+          provider: call.name,
         });
         return;
       }
 
       let outcome;
       try {
-        outcome = await chosen.complete({
+        outcome = await call.complete({
           system,
           messages,
           maxTokens,
@@ -652,10 +739,10 @@ export function createAiServer({
         truncated: outcome.truncated === true,
       });
       const payload = {
-        provider: chosen.name,
-        providerLabel: chosen.label,
-        model: chosen.model,
-        online,
+        provider: call.name,
+        providerLabel: call.label,
+        model: call.model,
+        online: callOnline,
         rulesVersion: verified.rulesVersion,
         status: verified.status,
         groundedInText: verified.groundedInText,
@@ -676,8 +763,8 @@ export function createAiServer({
         path: url.pathname,
         status: 200,
         ms: Date.now() - started,
-        provider: chosen.name,
-        model: chosen.model,
+        provider: call.name,
+        model: call.model,
         pages: new Set(knowledgeRequest.passages.map((passage) => passage.page)).size,
         chars: knowledgeRequest.passages.reduce((sum, passage) => sum + passage.text.length, 0),
         outputStatus: verified.status,
@@ -703,24 +790,24 @@ export function createAiServer({
         path: url.pathname,
         status,
         ms: Date.now() - started,
-        provider: chosen.name,
-        model: chosen.model,
+        provider: call.name,
+        model: call.model,
       });
     } finally {
       gate.leave();
     }
   }
 
-  const server = createServer((request, response) => {
+  const handler = (request, response) => {
     const url = new URL(request.url ?? '/', 'http://127.0.0.1');
     const origin = request.headers.origin;
 
-    const host = checkHost(request.headers.host);
+    const host = hostGuard(request.headers.host);
     if (!host.ok) {
       sendJson(response, host.status, { error: 'forbidden-host', message: host.message });
       return;
     }
-    const originCheck = checkOrigin(origin, config.allowedOrigins);
+    const originCheck = originGuard(origin, request.headers.host, config.allowedOrigins);
     if (!originCheck.ok) {
       sendJson(response, originCheck.status, {
         error: 'forbidden-origin',
@@ -785,11 +872,17 @@ export function createAiServer({
     }
 
     void handleAsk(request, response, origin);
-  });
+  };
 
+  return { handler, health };
+}
+
+/** The loopback service exactly as the desktop and the dev proxy have always started it. */
+export function createAiServer({ config, provider, log, ...rest } = {}) {
+  const { handler, health } = createAiHandler({ config, provider, log, ...rest });
+  const server = createServer(handler);
   /** Keeps a stalled client from holding a socket forever. */
   server.headersTimeout = config.timeoutMs + 10_000;
   server.requestTimeout = config.timeoutMs + 20_000;
-
   return { server, health };
 }

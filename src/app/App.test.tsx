@@ -508,14 +508,19 @@ describe('settings', () => {
     expect(dialog.querySelector('.avatar-img')).toBeInTheDocument();
   });
 
-  it('shows the AI service inside settings without a provider name', async () => {
+  it('offers the browser BYOK form in settings without the desktop credential UI', async () => {
     const { user } = setup();
     await user.click(within(sidebar()).getByRole('button', { name: '设置' }));
     const dialog = await screen.findByRole('dialog', { name: '设置' });
     const settings = within(dialog).getByRole('region', { name: '设置' });
     await user.click(within(settings).getByRole('button', { name: 'AI 服务' }));
-    expect(within(settings).getByText(/这些设置只在桌面应用中可用/)).toBeInTheDocument();
-    expect(within(settings).queryByText(/deepseek/i)).not.toBeInTheDocument();
+    // 浏览器版：桌面凭据/运行模式不可用，取而代之的是自带 Key 的体验模式表单。
+    expect(within(settings).getByText(/体验模式 · 自带 API Key/)).toBeInTheDocument();
+    expect(
+      within(settings).getByText(/桌面版的凭据与运行模式设置只在桌面应用中可用/),
+    ).toBeInTheDocument();
+    expect(within(settings).queryByRole('heading', { name: '运行模式' })).not.toBeInTheDocument();
+    expect(within(settings).queryByText(/保存在 macOS 钥匙串/)).not.toBeInTheDocument();
     // It is a settings window, not a first-level page or the old AI-only dialog.
     expect(dialog).toHaveAttribute('open');
   });

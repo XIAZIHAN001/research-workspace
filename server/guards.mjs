@@ -8,6 +8,12 @@
  */
 
 import { timingSafeEqual } from 'node:crypto';
+import {
+  PROVIDER_NAMES,
+  REASONING_EFFORTS,
+  isAllowedBaseUrl,
+  isValidModelName,
+} from './config.mjs';
 
 /**
  * DNS-rebinding guard.
@@ -83,6 +89,83 @@ export function checkSessionToken(authorizationHeader, expectedToken) {
     return { ok: false, status: 401, message: '桌面会话凭据不正确。' };
   }
   return { ok: true };
+}
+
+/**
+ * Bring-your-own-key headers, parsed and validated.
+ *
+ * A public web deployment may let a visitor use *their own* model account: the request carries
+ * the four `x-ai-*` headers below, the server builds a per-request provider, forwards the call,
+ * and keeps nothing. Every value is validated here before anything downstream sees it, and the
+ * key is never logged, never echoed and never stored — the only thing that survives the request
+ * is the bill the visitor's own provider sends them.
+ *
+ * All four values are required: provider, base URL and model cannot have safe defaults (the
+ * server does not own a preset table), and a partial configuration would look like the
+ * server's own provider while spending the visitor's money.
+ *
+ * @param {import('node:http').IncomingHttpHeaders} headers
+ * @param {{ reasoningEffort: string }} config
+ * @returns {{ ok: true, value: { provider: string, baseUrl: string, model: string, apiKey: string, reasoningEffort: string } } | { ok: false, status: number, message: string }}
+ */
+export function parseByokHeaders(headers, config) {
+  const key = headerValue(headers['x-ai-key']);
+  const provider = headerValue(headers['x-ai-provider']);
+  const baseUrl = headerValue(headers['x-ai-base-url']);
+  const model = headerValue(headers['x-ai-model']);
+  const effort = headerValue(headers['x-ai-effort']);
+
+  if (key === undefined && provider === undefined && baseUrl === undefined && model === undefined) {
+    // No BYOK attempt at all: the caller keeps the server-configured provider.
+    return { ok: true, value: null };
+  }
+  if (key === undefined || provider === undefined || baseUrl === undefined || model === undefined) {
+    return {
+      ok: false,
+      status: 400,
+      message:
+        '自带 key 模式需要同时提供 x-ai-key、x-ai-provider、x-ai-base-url 和 x-ai-model 四个请求头。',
+    };
+  }
+  if (!PROVIDER_NAMES.includes(provider) || provider === 'mock') {
+    return {
+      ok: false,
+      status: 400,
+      message: `未知的提供方：${provider}。可选：${PROVIDER_NAMES.filter((name) => name !== 'mock').join(' / ')}。`,
+    };
+  }
+  if (!/^[\x21-\x7e]{8,512}$/.test(key)) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'API Key 格式不正确：8 到 512 个可见字符，不含空格。',
+    };
+  }
+  if (!isAllowedBaseUrl(baseUrl)) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'API 地址必须是 https，或者本机（127.0.0.1 / localhost）的 http 地址。',
+    };
+  }
+  if (!isValidModelName(model)) {
+    return { ok: false, status: 400, message: '模型名称不合法，最长 128 个字符。' };
+  }
+  const reasoningEffort =
+    effort === undefined
+      ? config.reasoningEffort
+      : REASONING_EFFORTS.includes(effort)
+        ? effort
+        : config.reasoningEffort;
+  return { ok: true, value: { provider, baseUrl, model, apiKey: key, reasoningEffort } };
+}
+
+/** First value of a header, trimmed; undefined when absent or blank. */
+function headerValue(value) {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  return trimmed === '' ? undefined : trimmed;
 }
 
 /** Only the known endpoints exist; there is no passthrough of any kind. */

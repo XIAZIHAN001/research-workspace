@@ -10,10 +10,20 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { FormEvent, KeyboardEvent } from 'react';
 import { providerModeLabel } from '../ai/providerLabel';
 import { fetchAiHealth } from '../../services/ai/client';
 import type { AiHealth, AiPromptPrefs } from '../../services/ai/types';
+import {
+  BYOK_DEFAULT_PRESET,
+  BYOK_DEFAULT_PROVIDER,
+  BYOK_PROVIDER_PRESETS,
+  clearByok,
+  isByokActive,
+  loadByok,
+  saveByok,
+} from '../../services/ai/byok';
+import type { ByokConfig } from '../../services/ai/byok';
 import { sanitizeDomain, useAiPromptPrefs } from '../ai/aiPromptPrefs';
 import {
   AI_MODE_EVENT,
@@ -295,6 +305,174 @@ function sameSettings(a: AiSettings, b: AiSettings): boolean {
     a.budget.requests === b.budget.requests &&
     a.budget.tokensPerRequest === b.budget.tokensPerRequest &&
     a.budget.tokensPerSession === b.budget.tokensPerSession
+  );
+}
+
+/**
+ * 体验模式（公开网页演示）：访客自带 API Key。
+ *
+ * Key 只保存在访客自己的浏览器 localStorage；随每次模型调用作为 `x-ai-*` 请求头透传，
+ * 服务校验后按请求临时构建 provider 并立即丢弃——不落盘、不进日志、不出现在任何回包里。
+ * 未启用时，一切调用走服务器默认的离线模拟。桌面应用不渲染这个表单：桌面有自己的
+ * 系统凭据通道（见 aiService.ts），两者互不混用。
+ */
+function ByokForm() {
+  const [stored] = useState<ByokConfig | null>(() => loadByok());
+  const [provider, setProvider] = useState(stored?.provider ?? BYOK_DEFAULT_PROVIDER);
+  const [baseUrl, setBaseUrl] = useState(stored?.baseUrl ?? BYOK_DEFAULT_PRESET.baseUrl);
+  const [model, setModel] = useState(stored?.model ?? BYOK_DEFAULT_PRESET.model);
+  const [apiKey, setApiKey] = useState('');
+  const [active, setActive] = useState(() => isByokActive());
+  const [note, setNote] = useState<Note | null>(null);
+
+  const providerOptions = Object.entries(BYOK_PROVIDER_PRESETS).map(([value, preset]) => ({
+    value,
+    label: preset.label,
+  }));
+
+  function pickProvider(next: string) {
+    setProvider(next);
+    const preset = BYOK_PROVIDER_PRESETS[next];
+    if (preset !== undefined) {
+      setBaseUrl(preset.baseUrl);
+      if (preset.model !== '') setModel(preset.model);
+    }
+    setNote(null);
+  }
+
+  function save(event: FormEvent) {
+    event.preventDefault();
+    const config: ByokConfig = {
+      provider,
+      baseUrl: baseUrl.trim(),
+      model: model.trim(),
+      apiKey: apiKey.trim(),
+    };
+    if (config.baseUrl === '' || config.model === '' || config.apiKey === '') {
+      setNote({ kind: 'error', text: 'API 地址、模型名称和 Key 都需要填写。' });
+      return;
+    }
+    saveByok(config);
+    setActive(isByokActive(config));
+    setApiKey('');
+    setNote({
+      kind: 'success',
+      text: '已保存：之后的提问与摘要将使用你自己的 Key（仅保存在本浏览器）。',
+    });
+  }
+
+  function remove() {
+    clearByok();
+    setActive(false);
+    setNote({ kind: 'success', text: '已清除：恢复使用服务器的离线模拟。' });
+  }
+
+  return (
+    <section className="settings-section" aria-labelledby="ai-byok-title">
+      <h3 id="ai-byok-title" className="settings-section-title">
+        <KeyRound size={15} aria-hidden="true" /> 体验模式 · 自带 API Key
+      </h3>
+      <p className="ai-settings__credential" data-configured={active}>
+        {active ? (
+          <>
+            <ShieldCheck size={14} aria-hidden="true" /> 已启用：模型调用将使用你自己的
+            {' ' + (BYOK_PROVIDER_PRESETS[provider]?.label ?? provider)} · {model}。
+          </>
+        ) : (
+          <>
+            <ShieldOff size={14} aria-hidden="true" /> 未启用：模型调用走服务器的离线模拟。
+          </>
+        )}
+      </p>
+      <form
+        className="ai-settings__key-form"
+        onSubmit={(event) => {
+          save(event);
+        }}
+      >
+        <label className="ai-settings__field">
+          <span>提供方</span>
+          <select
+            value={provider}
+            autoComplete="off"
+            onChange={(event) => {
+              pickProvider(event.target.value);
+            }}
+          >
+            {providerOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="ai-settings__field">
+          <span>API 地址</span>
+          <input
+            value={baseUrl}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="https://api.deepseek.com"
+            onChange={(event) => {
+              setBaseUrl(event.target.value);
+              setNote(null);
+            }}
+          />
+        </label>
+        <label className="ai-settings__field">
+          <span>模型名称</span>
+          <input
+            value={model}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="deepseek-chat"
+            onChange={(event) => {
+              setModel(event.target.value);
+              setNote(null);
+            }}
+          />
+        </label>
+        <label className="ai-settings__field">
+          <span>API Key</span>
+          <input
+            type="password"
+            value={apiKey}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="sk-…"
+            onChange={(event) => {
+              setApiKey(event.target.value);
+              setNote(null);
+            }}
+          />
+        </label>
+        <div className="ai-settings__actions">
+          <button type="submit" className="btn btn-primary">
+            保存并启用
+          </button>
+          {active && (
+            <button
+              type="button"
+              className="btn btn-quiet"
+              onClick={() => {
+                remove();
+              }}
+            >
+              清除，回到离线模拟
+            </button>
+          )}
+        </div>
+      </form>
+      {note !== null && (
+        <p className="ai-settings__hint" role="status">
+          {note.text}
+        </p>
+      )}
+      <p className="ai-settings__hint">
+        Key 只保存在你自己的浏览器里，随每次调用经服务转发给模型提供方后立即丢弃；服务不保存、
+        不记录、不回显。清除浏览器数据即删除 Key。
+      </p>
+    </section>
   );
 }
 
@@ -699,9 +877,13 @@ export function AiSettingsPanel() {
       </header>
 
       {!desktop ? (
-        <p className="ai-settings__notice">
-          这些设置只在桌面应用中可用。浏览器版不会保存 API Key，也不能切换到在线模型。
-        </p>
+        <>
+          <p className="ai-settings__notice">
+            桌面版的凭据与运行模式设置只在桌面应用中可用。浏览器版可用下方的体验模式接入自己的
+            Key；不启用则一切调用走离线模拟。
+          </p>
+          <ByokForm />
+        </>
       ) : (
         <>
           <section className="settings-section" aria-labelledby="ai-mode-title">

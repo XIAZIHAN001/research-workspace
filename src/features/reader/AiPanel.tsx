@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { describeContext, PASSAGE_IDS } from '../../services/ai/context';
+import { isByokActive, loadByok } from '../../services/ai/byok';
 import { segmentAnswer } from '../../services/ai/render';
 import {
   AI_MODE_LABEL,
@@ -709,14 +710,24 @@ export function AiPanel({
   /** Openers for a reader who has just opened the panel and is not sure what to ask. */
   const QUICK = OPENERS;
 
+  // 公开演示的 BYOK：访客自带 Key 时，状态行如实标出（而不是显示服务器的 mock）。
+  const byokConfig = isByokActive() ? loadByok() : null;
   const providerNote =
-    health === null ? '未连接' : health.online ? `在线 · ${health.model}` : '本地模拟';
+    byokConfig !== null
+      ? `自带 Key · ${byokConfig.model}`
+      : health === null
+        ? '未连接'
+        : health.online
+          ? `在线 · ${health.model}`
+          : '本地模拟';
   const providerDetail =
-    health === null
-      ? '还没有连上本地 AI 服务（npm run ai:serve）。'
-      : health.online
-        ? `在线模式：${health.model}${health.reasoning === null ? '' : ` · ${health.reasoning}`}，会调用在线模型，可能产生费用。`
-        : '本地模拟：不会发起任何在线调用。';
+    byokConfig !== null
+      ? `自带 Key 模式：调用经服务转发到 ${byokConfig.baseUrl}（你的 Key 仅保存在本浏览器，服务不保存）。`
+      : health === null
+        ? '还没有连上本地 AI 服务（npm run ai:serve）。'
+        : health.online
+          ? `在线模式：${health.model}${health.reasoning === null ? '' : ` · ${health.reasoning}`}，会调用在线模型，可能产生费用。`
+          : '本地模拟：不会发起任何在线调用。';
 
   // 思考程度只在服务真的有思考模式时出现；档位列表与服务默认值都来自 health。
   const effortOptions =

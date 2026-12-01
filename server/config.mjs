@@ -181,7 +181,7 @@ function firstFilled(...values) {
 }
 
 /** https anywhere; plain http only for a model server on this machine. */
-function isAllowedBaseUrl(value) {
+export function isAllowedBaseUrl(value) {
   if (typeof value !== 'string' || value === '') return false;
   if (/^https:\/\/[^\s]+$/i.test(value)) return true;
   return /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(\/.*)?$/i.test(value);
@@ -241,6 +241,16 @@ export function readConfig(
 
   return {
     port: readInt(env.AI_PORT, DEFAULT_PORT, { min: allowEphemeralPort ? 0 : 1, max: 65535 }),
+    /**
+     * Bring-your-own-key mode for a public web deployment (AI_BYOK=1).
+     *
+     * Off by default, and the desktop never turns it on: when enabled, a model-call request may
+     * carry the *caller's own* provider credentials in dedicated headers. The service validates
+     * them, builds a per-request provider, forwards the call, and keeps nothing — the key never
+     * reaches a log, a reply or any persistent storage. A request without the headers keeps
+     * using the server-configured provider (the offline mock on a public demo).
+     */
+    byok: env.AI_BYOK === '1',
     /**
      * The desktop shell's per-launch credential.
      *

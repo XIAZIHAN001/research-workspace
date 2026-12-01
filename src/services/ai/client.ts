@@ -3,8 +3,10 @@
  *
  * Two things this module is careful about:
  *
- * - It never carries a credential. The request has no Authorization header and no key, because
- *   the service holds the key and the browser has no business seeing it.
+ * - It never carries a *server* credential. The request has no Authorization header for the
+ *   service, because the service holds its own key and the browser has no business seeing it.
+ *   The one exception is the public web demo's BYOK mode (see `byok.ts`): a visitor may attach
+ *   *their own* provider credentials to the call — the server forwards and forgets them.
  * - It always ends. Every call has a deadline and honours a cancellation, and a failure is
  *   returned as a value rather than thrown, because a failed explanation must not disturb the
  *   highlights, notes or reading position around it.
@@ -12,6 +14,7 @@
 
 import type { ProposedDifficulty } from '../../domain/difficulty';
 import { getDesktopAiStatus, isDesktopApp } from '../desktop/aiService';
+import { byokHeaders } from './byok';
 import type { KnowledgeAnalysis, KnowledgeRequest } from './knowledgeTypes';
 import type {
   AiAnswer,
@@ -195,7 +198,7 @@ export async function askAi(
   try {
     const response = await fetchImpl(`${baseUrl}/api/ai/ask`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...byokHeaders() },
       body: JSON.stringify(request),
       signal: controller.signal,
     });
@@ -299,7 +302,7 @@ export async function analyzeDifficulties(
   try {
     const response = await fetchImpl(`${baseUrl}/api/ai/difficulties`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...byokHeaders() },
       body: JSON.stringify(request),
       signal: controller.signal,
     });
@@ -381,7 +384,7 @@ export async function analyzeKnowledge(
   try {
     const response = await fetchImpl(`${baseUrl}/api/ai/knowledge`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...byokHeaders() },
       body: JSON.stringify(request),
       signal: controller.signal,
     });
