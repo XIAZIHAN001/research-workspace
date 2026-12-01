@@ -145,7 +145,7 @@ body {
   padding: 0 8px;
   border-radius: var(--r-sm);
   color: var(--text-2);
-  font-size: 13.5px;
+  font-size: var(--fs-body);
 }
 
 .nav-item > svg,
@@ -204,7 +204,7 @@ body {
   padding: 0 8px;
   border-radius: var(--r-sm);
   color: var(--text-3);
-  font-size: 12.5px;
+  font-size: var(--fs-small);
 }
 
 .sidebar-foot .btn-quiet:hover:not(:disabled) {
@@ -224,7 +224,7 @@ body {
   background-image: none;
   box-shadow: none;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-13);
   font-weight: 500;
 }
 
@@ -264,7 +264,7 @@ body {
   border-radius: var(--r-sm);
   background: transparent;
   color: var(--link);
-  font-size: 14px;
+  font-size: var(--fs-13);
   font-weight: 400;
 }
 
@@ -348,7 +348,7 @@ body {
   border-radius: var(--r-pill);
   background: var(--tile);
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--fs-13);
 }
 
 .chip:hover {
@@ -381,7 +381,7 @@ body {
   border-radius: var(--r-pill);
   background: transparent;
   color: var(--text-2);
-  font-size: 13.5px;
+  font-size: var(--fs-body);
   font-weight: 400;
 }
 
@@ -500,7 +500,7 @@ select.input {
 }
 
 .file-drop-title {
-  font-size: 14px;
+  font-size: var(--fs-14);
   font-weight: 500;
 }
 
@@ -533,7 +533,7 @@ select.input {
 
 .dialog-text {
   color: var(--text-2);
-  font-size: 14px;
+  font-size: var(--fs-14);
   line-height: 1.6;
 }
 
@@ -608,7 +608,7 @@ select.input {
 }
 
 .home-row-title {
-  font-size: 13.5px;
+  font-size: var(--fs-body);
   font-weight: 500;
 }
 
@@ -656,7 +656,7 @@ select.input {
 
 .facts {
   gap: 12px 28px;
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 
 .facts dt {
@@ -715,7 +715,7 @@ select.input {
 }
 
 .paper-row-title {
-  font-size: 14px;
+  font-size: var(--fs-14);
   font-weight: 600;
   letter-spacing: -0.005em;
 }
@@ -737,10 +737,17 @@ select.input {
 
 /* ---------- library ------------------------------------------------------- */
 
-.library {
-  gap: 18px;
+/* The three first-level pages share one measure and one padding, so switching between them
+   never moves the title. */
+.library,
+.notes-page,
+.review-page {
   width: min(980px, 100%);
   padding: 26px clamp(18px, 3vw, 36px) 40px;
+}
+
+.library {
+  gap: 18px;
 }
 
 .library-head {
@@ -815,7 +822,7 @@ select.input {
 
 /* A large sheet, not a form table: categories on the left, one column of groups on the right. */
 .dialog:has(.settings) {
-  width: min(980px, calc(100vw - 32px));
+  width: min(760px, calc(100vw - 40px));
   border-radius: var(--r-xl);
 }
 
@@ -828,9 +835,9 @@ select.input {
 }
 
 .settings {
-  grid-template-columns: 196px minmax(0, 1fr);
-  gap: 40px;
-  width: min(866px, 100%);
+  grid-template-columns: 164px minmax(0, 1fr);
+  gap: 24px;
+  width: 100%;
 }
 
 .settings-nav {
@@ -842,7 +849,7 @@ select.input {
   padding: 0 12px;
   border-radius: var(--r-sm);
   color: var(--text-2);
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 
 .settings-nav-item:hover {
@@ -868,13 +875,13 @@ select.input {
 }
 
 .settings-panel-head h2 {
-  font: 700 24px/1.2 var(--font-display);
+  font: 700 18px/1.25 var(--font-display);
   letter-spacing: -0.01em;
 }
 
 .settings-panel-hint {
   color: var(--text-2);
-  font-size: 14px;
+  font-size: var(--fs-14);
   line-height: 1.55;
 }
 
@@ -914,7 +921,7 @@ select.input {
 }
 
 .settings-row-title {
-  font-size: 14px;
+  font-size: var(--fs-14);
   font-weight: 500;
 }
 
@@ -935,7 +942,7 @@ select.input {
 
 .settings-value {
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--fs-13);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -966,7 +973,7 @@ select.input {
 
 .shortcut-row dt {
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--fs-13);
   font-variant-numeric: tabular-nums;
 }
 
@@ -999,7 +1006,7 @@ select.input {
 }
 
 .settings-choice__title {
-  font-size: 13.5px;
+  font-size: var(--fs-body);
   font-weight: 500;
 }
 
@@ -1043,7 +1050,7 @@ html[data-platform='macos'] .app[data-fullscreen='true'] .reader-bar[data-sideba
   height: 28px;
   padding: 0 6px;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--fs-13);
   text-decoration: none;
 }
 
@@ -1058,7 +1065,7 @@ html[data-platform='macos'] .app[data-fullscreen='true'] .reader-bar[data-sideba
 }
 
 .reader-title {
-  font-size: 14px;
+  font-size: var(--fs-14);
   font-weight: 600;
   letter-spacing: -0.005em;
 }
@@ -1155,8 +1162,9 @@ html[data-platform='macos'] .app[data-fullscreen='true'] .reader-bar[data-sideba
 }
 
 .reader-zoom .paper-modes__trigger {
+  width: 30px;
   height: 26px;
-  padding: 0 8px;
+  padding: 0;
   background: transparent;
   box-shadow: none;
   color: var(--text-2);
@@ -1186,6 +1194,19 @@ html[data-platform='macos'] .app[data-fullscreen='true'] .reader-bar[data-sideba
 
 .paper-modes__trigger:hover {
   background: var(--row-hover);
+}
+
+/* Settings shows the current mode by name; the toolbar keeps the 30px swatch-only trigger. */
+.paper-modes__trigger[data-label='true'] {
+  width: auto;
+  padding: 0 10px;
+  gap: 6px;
+}
+
+.paper-modes__label {
+  color: var(--text);
+  font-size: var(--fs-13);
+  white-space: nowrap;
 }
 
 .paper-modes__menu {
@@ -1284,6 +1305,24 @@ html[data-platform='macos'] .app[data-fullscreen='true'] .reader-bar[data-sideba
   display: none;
 }
 
+/* The segmented tabs already name the panel; a second title row only repeats it. */
+.reader-side .ai-head h2,
+.reader-side .knowledge-panel-head {
+  display: none;
+}
+
+/* AiPanel keeps one compact action row when there is a conversation to clear. */
+.reader-side .ai-head {
+  justify-content: flex-end;
+  min-height: 0;
+  padding: 0 8px;
+  border-bottom: 0;
+}
+
+.reader-side .ai-head:has(.ai-head-actions .btn) {
+  padding: 6px 8px;
+}
+
 /* Panels inside the inspector are flush regions, not floating cards. */
 .reader-side > .outline-panel,
 .reader-side > .ai-panel,
@@ -1323,7 +1362,7 @@ html[data-platform='macos'] .app[data-fullscreen='true'] .reader-bar[data-sideba
 }
 
 .panel-title {
-  font-size: 15px;
+  font-size: var(--fs-h3);
   font-weight: 600;
 }
 
@@ -1433,16 +1472,20 @@ html[data-platform='macos'] .app[data-fullscreen='true'] .reader-bar[data-sideba
 @media (max-width: 900px) {
   .home,
   .library,
+  .notes-page,
+  .review-page,
   .project {
-    padding-top: 44px;
+    padding-top: 20px;
   }
 
   .home {
-    gap: 32px;
+    gap: 16px;
   }
 
   .settings {
     grid-template-columns: 1fr;
+    /* Nav takes its natural height; the panel column keeps the scroll and the rest of the sheet. */
+    grid-template-rows: auto minmax(0, 1fr);
     gap: 20px;
   }
 }
@@ -1459,12 +1502,179 @@ html[data-platform='macos'] .app[data-fullscreen='true'] .reader-bar[data-sideba
   border-radius: 4px;
   color: var(--text-3);
   font-family: inherit;
-  font-size: 10px;
+  font-size: var(--fs-10);
   line-height: 1.4;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .btn:active:not(:disabled) {
     transform: none;
+  }
+}
+
+/*
+ * macOS 原生毛玻璃（Vibrancy / Liquid Glass）。
+ *
+ * Rust 端给窗口开了 transparent(true) 并铺了一整层 Effect::Sidebar 材质
+ * （NSVisualEffectView，跟随窗口激活状态与 NSAppearance）。页面这一侧决定哪些区域
+ * 把材质透出来：
+ *
+ *   - html / body / .desktop-frame / .app 全部透明；
+ *   - 左侧栏只盖一层极轻的染色膜——壁纸经系统材质折射后透出，文字仍满足 AA 对比度；
+ *   - 右侧主内容区保持 100% 实底（--sheet），论文阅读绝不透出桌面；
+ *   - 悬浮交互层（浮条、浮卡、菜单、Toast、检索弹窗）用 --liquid-* 液态玻璃变量；
+ *   - 系统全屏（边缘异常风险）与「降低透明度」（prefers-reduced-transparency）两档
+ *     兜底全部回退为实底。
+ *
+ * Windows 与浏览器没有 data-platform='macos'，以下规则一律不生效，外观不变。
+ */
+
+html[data-platform='macos'],
+html[data-platform='macos'] body,
+html[data-platform='macos'] .desktop-frame,
+html[data-platform='macos'] .app {
+  background: transparent;
+}
+
+/* 左侧栏：原生材质之上的一层轻染色膜。inset 阴影替代 1px 实线，作为与主区的分界。 */
+html[data-platform='macos'] .sidebar {
+  background: rgb(246 246 250 / 0.42);
+  border-right-color: transparent;
+  box-shadow: inset -1px 0 0 rgb(0 0 0 / 0.06);
+}
+
+html[data-platform='macos'][data-theme='dark'] .sidebar {
+  background: rgb(26 26 30 / 0.46);
+  box-shadow: inset -1px 0 0 rgb(255 255 255 / 0.08);
+}
+
+/*
+ * 侧栏的滚动渐隐在毛玻璃模式下必须关掉：渐变条的底色（--color-bg-sidebar，实底时代的
+ * 颜色）与透出的原生材质对不上，会画成两条悬浮的黑/白带。原生 Finder 侧栏也没有渐隐，
+ * 直接裁切即可。全屏与「降低透明度」兜底恢复实底后同样不需要它。
+ */
+html[data-platform='macos'] .sidebar-scroll {
+  --scroll-edge-h: 0px;
+}
+
+/* 选中项：通透高光胶囊，代替实底白块——玻璃上需要的是高光而不是色块。 */
+html[data-platform='macos'] .nav-item[aria-current],
+html[data-platform='macos'] .row[data-selected='true'] .row-main {
+  background: rgb(255 255 255 / 0.72);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.9),
+    0 1px 3px rgb(0 0 0 / 0.08);
+}
+
+html[data-platform='macos'][data-theme='dark'] .nav-item[aria-current],
+html[data-platform='macos'][data-theme='dark'] .row[data-selected='true'] .row-main {
+  background: rgb(255 255 255 / 0.14);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12);
+}
+
+/* 主内容区：严格实底，绝不透出壁纸（这里是论文与正文的阅读面）。 */
+html[data-platform='macos'] .main {
+  background: var(--sheet);
+}
+
+/*
+ * 页面头部即标题栏：macOS 下这些头部是 data-tauri-drag-region（deep），
+ * 悬停时不再显示 I 形文本光标——原生标题栏区域的样子。
+ */
+html[data-platform='macos']
+  :is(.home-head, .library-head, .home-title, .library-title, .project-title, .reader-title) {
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 系统全屏：透明窗口在全屏空间会出现边缘异常，整窗回退实底。 */
+html[data-platform='macos'] .app[data-fullscreen='true'],
+html[data-platform='macos'] .app[data-fullscreen='true'] .sidebar {
+  background: var(--bg-base);
+  box-shadow: none;
+}
+
+/* ---------- Liquid Glass 悬浮层 ------------------------------------------- */
+
+html[data-platform='macos'] .annotation-toolbar,
+html[data-platform='macos'] .highlight-card,
+html[data-platform='macos'] .suggestion-card,
+html[data-platform='macos'] .glossary-hover,
+html[data-platform='macos'] .reader-rail,
+html[data-platform='macos'] .paper-modes__menu,
+html[data-platform='macos'] .reader-more__menu,
+html[data-platform='macos'] .row-overflow-pop,
+html[data-platform='macos'] .ai-composer-menu,
+html[data-platform='macos'] .main > .banner.banner-notice,
+html[data-platform='macos'] .dialog:has(.global-search) {
+  background: var(--liquid-bg);
+  border: 0.5px solid var(--liquid-border);
+  box-shadow: var(--liquid-rim), var(--liquid-shadow);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+}
+
+/* 阅读器 44px 顶栏：轻薄毛玻璃，底部 hairline 保留为与画布的分界。 */
+html[data-platform='macos'] .reader-bar {
+  background-color: rgb(255 255 255 / 0.82);
+  background-image: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+}
+
+html[data-platform='macos'][data-theme='dark'] .reader-bar {
+  background-color: rgb(20 20 22 / 0.82);
+}
+
+/* ---------- 兜底：降低透明度 ------------------------------------------------ */
+
+@media (prefers-reduced-transparency: reduce) {
+  html[data-platform='macos'],
+  html[data-platform='macos'] body,
+  html[data-platform='macos'] .desktop-frame,
+  html[data-platform='macos'] .app,
+  html[data-platform='macos'] .app[data-fullscreen='true'] {
+    background: var(--bg-base);
+  }
+
+  html[data-platform='macos'] .sidebar,
+  html[data-platform='macos'][data-theme='dark'] .sidebar {
+    background: var(--bg-base);
+    border-right-color: var(--hairline);
+    box-shadow: none;
+  }
+
+  html[data-platform='macos'] .nav-item[aria-current],
+  html[data-platform='macos'] .row[data-selected='true'] .row-main {
+    background: var(--row-active);
+    box-shadow:
+      0 0 0 0.5px rgb(0 0 0 / 0.04),
+      0 1px 3px rgb(0 0 0 / 0.1);
+  }
+
+  html[data-platform='macos'] .annotation-toolbar,
+  html[data-platform='macos'] .highlight-card,
+  html[data-platform='macos'] .suggestion-card,
+  html[data-platform='macos'] .glossary-hover,
+  html[data-platform='macos'] .reader-rail,
+  html[data-platform='macos'] .paper-modes__menu,
+  html[data-platform='macos'] .reader-more__menu,
+  html[data-platform='macos'] .row-overflow-pop,
+  html[data-platform='macos'] .main > .banner.banner-notice,
+  html[data-platform='macos'] .dialog:has(.global-search) {
+    background: var(--color-bg-elevated);
+    border-color: var(--card-edge);
+    box-shadow: var(--elev-float);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  html[data-platform='macos'] .reader-bar,
+  html[data-platform='macos'][data-theme='dark'] .reader-bar {
+    background-color: var(--sheet);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }

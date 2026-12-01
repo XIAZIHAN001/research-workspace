@@ -28,7 +28,7 @@
   flex: 1 1 12rem;
   min-width: 0;
   overflow: hidden;
-  font-size: 14px;
+  font-size: var(--fs-14);
   font-weight: 600;
   color: var(--text);
   text-overflow: ellipsis;
@@ -72,7 +72,7 @@
 .reader-more__label {
   margin: 6px 8px 2px;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--fs-11);
   font-weight: 600;
   letter-spacing: 0.02em;
 }
@@ -105,7 +105,7 @@
 .reader-more__key {
   margin-left: auto;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--fs-11);
   font-variant-numeric: tabular-nums;
 }
 
@@ -132,7 +132,7 @@
   background: var(--input-fill);
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
@@ -140,7 +140,7 @@
 .reader-page-total,
 .reader-zoom-value {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-variant-numeric: tabular-nums;
 }
 
@@ -272,7 +272,7 @@
 .paper-modes__title {
   margin: 4px 8px 6px;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--fs-11);
   font-weight: 600;
   letter-spacing: 0.02em;
 }
@@ -312,13 +312,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--fs-13);
   font-weight: 500;
 }
 
 .paper-modes__hint {
   color: var(--text-3);
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   line-height: 1.45;
 }
 
@@ -346,7 +346,7 @@
   background: var(--color-bg-panel);
   border: 1px solid var(--hairline);
   color: var(--text-2);
-  font-size: 10px;
+  font-size: var(--fs-10);
   pointer-events: none;
 }
 
@@ -359,7 +359,7 @@
   padding: 12px;
   background: var(--sheet);
   color: var(--danger);
-  font-size: 13px;
+  font-size: var(--fs-13);
   text-align: center;
 }
 
@@ -431,7 +431,7 @@
   background: var(--color-bg-panel);
   border: 1px solid var(--hairline);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 /* --- Finding words in the paper -------------------------------------------- */
@@ -464,13 +464,13 @@
   background: var(--input-fill);
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-13);
 }
 
 .find-status {
   min-width: 5.5rem;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -516,14 +516,14 @@
   border-radius: var(--r-md);
   background: var(--glass-fill-strong);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 /* Sits over the page but never in the way of selecting text. */
 .annotation-layer {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 2;
   pointer-events: none;
 }
 
@@ -531,6 +531,43 @@
   position: absolute;
   border-radius: 2px;
   mix-blend-mode: multiply;
+}
+
+/* A saved highlight is a target; the spotlight a citation draws is not. */
+.pdf-highlight[data-annotation] {
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.pdf-highlight[data-annotation]:hover {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 28%, transparent);
+}
+
+/* --- PDF links ------------------------------------------------------------- */
+
+/* One transparent button per link rectangle, above the text layer but below highlights. */
+.pdf-link-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.pdf-link {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.pdf-link:hover,
+.pdf-link:focus-visible {
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--accent) 78%, transparent);
+  outline: none;
 }
 
 .pdf-highlight[data-kind='question'] {
@@ -609,7 +646,7 @@
   box-shadow: inset 0 0 0 0.5px var(--control-edge);
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-12);
   cursor: pointer;
   transition:
     background-color var(--dur-hover) var(--ease-out),
@@ -648,7 +685,7 @@
   background: var(--glass-fill-strong);
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-13);
   resize: vertical;
 }
 
@@ -788,7 +825,7 @@
   border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: 10px;
+  font-size: var(--fs-10);
   font-variant-numeric: tabular-nums;
   line-height: 15px;
   text-align: center;
@@ -837,7 +874,7 @@
   border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
   border-radius: 999px;
   color: var(--accent);
-  font-size: 10px;
+  font-size: var(--fs-10);
   line-height: 1.6;
 }
 
@@ -856,50 +893,55 @@
   background: var(--color-bg-panel);
 }
 
+/* 顶部单行：左侧状态（点 + 模型名），右侧清空/关闭。标签条上已有「AI 助手」，
+   面板内不再放二级标题。 */
 .ai-head {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
+  padding: 6px 10px;
   border-bottom: 1px solid var(--hairline);
-}
-
-.ai-head h2 {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  margin-right: auto;
-  font-size: 13px;
-  font-weight: 600;
 }
 
 .ai-head-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  margin-left: auto;
+}
+
+/* 紧凑的中性灰清空按钮：是行内的次要动作，不用亮色浮在状态行上。 */
+.ai-head-clear {
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-3);
+  font: inherit;
+  font-size: var(--fs-caption);
+  cursor: pointer;
+}
+
+.ai-head-clear:hover {
+  background: var(--row-hover);
+  color: var(--text);
 }
 
 /*
- * The service-status line.
+ * The service-status chip, merged into the head row (left side).
  *
- * This was a full-width bar under the panel header with a rule under it, so a one-sentence
- * footnote carried the same weight as the panel's title — and when the provider was online it
- * also went bold, which made "this call may cost money" compete with the answer itself. It is
- * now a small chip that sits under the title: the same information, sized like a footnote.
- *
- * The state is carried by a dot in the accent colour plus the sentence, not by a saturated
- * green. The rest of this interface is a neutral grey scale, and one saturated dot in a panel
- * corner read as an unrelated system's badge rather than part of this one.
+ * The state is carried by a dot plus the sentence — the accent colour says "this call may cost
+ * money" without competing with the answer.
  */
 .ai-provider {
   display: flex;
   gap: 6px;
   align-items: baseline;
   margin: 0;
-  padding: 0 12px 8px;
+  padding: 0;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--fs-11);
   line-height: 1.6;
 }
 
@@ -913,19 +955,68 @@
   transform: translateY(-2px);
 }
 
-/* Saying that a call costs money has to be legible before it is pretty. */
+/* Saying that a call costs money has to be legible before it is pretty — but it is part of
+   this interface, not an alarm: the accent colour keeps it in the app's own palette instead of
+   the warning yellow, which read as an error state on every message. */
 .ai-provider[data-online='true'] {
-  color: var(--warn);
+  color: var(--accent);
 }
 
 .ai-provider[data-online='true']::before {
-  background: var(--warn);
+  background: var(--accent);
+}
+
+/* The knowledge-brief row: one quiet line under the provider chip. */
+.ai-brief {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 12px 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  background: var(--tile);
+  color: var(--text-2);
+  font-size: var(--fs-11);
+}
+
+.ai-brief[data-state='running'] {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--hairline));
+}
+
+.ai-brief > svg {
+  flex: none;
+  color: var(--text-2);
+}
+
+.ai-brief-status {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.ai-brief-hint {
+  margin-right: auto;
+  color: var(--text-3);
+}
+
+.ai-brief .btn {
+  height: 22px;
+  padding: 0 8px;
+  font-size: var(--fs-11);
+}
+
+.ai-brief-error {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--fs-11);
 }
 
 .ai-empty {
   padding: 14px 12px;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .ai-hint {
@@ -947,13 +1038,16 @@
   gap: 10px;
   min-height: 0;
   padding: 10px;
+  /* 底部留出与渐隐条等高的余量：滚到底时最新一行不会被 sticky 渐隐盖住——
+     打字机渐进输出时，正在写出的那行恰好落在底部边缘，之前会半透明地「穿模」。 */
+  padding-bottom: calc(10px + var(--scroll-edge-h));
   overflow-y: auto;
 }
 
 .ai-source {
   border: 1px solid var(--hairline);
   border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--text) 3%, transparent);
+  background: var(--tile);
 }
 
 .ai-range-toggle {
@@ -963,7 +1057,7 @@
   background: none;
   color: var(--text-2);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--fs-11);
   text-align: left;
   cursor: pointer;
 }
@@ -984,13 +1078,13 @@
 .ai-range-summary {
   margin: 0 0 6px;
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--fs-11);
 }
 
 .ai-range-note {
   margin: 0 0 6px;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--fs-11);
   line-height: 1.55;
 }
 
@@ -1001,7 +1095,7 @@
 .ai-range-part p {
   margin: 2px 0 0;
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--fs-11);
   line-height: 1.55;
   max-height: 130px;
   overflow-y: auto;
@@ -1010,7 +1104,7 @@
 
 .ai-range-label {
   color: var(--text-2);
-  font-size: 10px;
+  font-size: var(--fs-10);
   letter-spacing: 0.04em;
 }
 
@@ -1018,6 +1112,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--hairline);
 }
@@ -1029,7 +1124,7 @@
 .ai-turn-mode {
   margin: 0;
   color: var(--text);
-  font-size: 11px;
+  font-size: var(--fs-11);
   font-weight: 600;
 }
 
@@ -1038,15 +1133,22 @@
   padding: 5px 8px;
   border-left: 2px solid var(--ring);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .ai-answer-body p {
   margin: 0 0 7px;
-  font-size: 12.5px;
+  font-size: var(--fs-small);
   line-height: 1.7;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* A citation is a unit: its own text must never fold mid-way ("[3] 第 / 2 页"), and it
+   wraps as a whole between the prose around it. */
+.ai-citation,
+.ai-citations button {
+  white-space: nowrap;
 }
 
 /* --- Mathematics inside an answer ----------------------------------------- */
@@ -1106,7 +1208,7 @@
 /* The reply's own statistics, opened deliberately. */
 .ai-diagnostics {
   color: var(--text-2);
-  font-size: 10.5px;
+  font-size: var(--fs-micro);
 }
 
 .ai-diagnostics summary {
@@ -1134,15 +1236,13 @@
 
 .ai-citation,
 .ai-citations button {
-  padding: 0 5px;
-  /* The app's ordinary quiet-control edge and ink. The accent tint this started with could not
-     reach a readable ratio in either theme, and a citation nobody can read is no use. */
-  border: 1px solid var(--ring);
-  border-radius: 5px;
-  background: var(--pill-fill);
-  color: var(--text);
+  padding: 1px 7px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--fs-11);
   cursor: pointer;
 }
 
@@ -1165,7 +1265,7 @@
   gap: 6px;
   align-items: baseline;
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--fs-11);
 }
 
 .ai-citations li span {
@@ -1178,7 +1278,7 @@
 .ai-caveat {
   margin: 0;
   color: var(--text-2);
-  font-size: 10.5px;
+  font-size: var(--fs-micro);
   line-height: 1.5;
 }
 
@@ -1188,14 +1288,14 @@
   gap: 5px;
   margin: 0;
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--fs-11);
   line-height: 1.5;
 }
 
 .ai-foot {
   margin: 0;
   color: var(--text-2);
-  font-size: 10.5px;
+  font-size: var(--fs-micro);
 }
 
 .ai-turn-actions {
@@ -1208,7 +1308,7 @@
   border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
   border-radius: var(--r-md);
   background: color-mix(in srgb, var(--danger) 8%, transparent);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .ai-failure p {
@@ -1225,7 +1325,7 @@
   padding: 10px;
   border: 1px solid var(--hairline);
   border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--text) 3%, transparent);
+  background: var(--tile);
 }
 
 .ai-thinking-mark {
@@ -1274,7 +1374,7 @@
   gap: 5px;
   margin: 0;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-12);
   animation: ai-stage-in 260ms var(--ease-out);
 }
 
@@ -1319,7 +1419,7 @@
 .ai-thinking-note {
   margin: 0;
   color: var(--text-2);
-  font-size: 10.5px;
+  font-size: var(--fs-micro);
   line-height: 1.4;
 }
 
@@ -1424,9 +1524,10 @@
 .ai-original,
 .ai-translation {
   padding: 7px 8px;
+  border: 1px solid var(--hairline);
   border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--text) 4%, transparent);
-  font-size: 12px;
+  background: var(--tile);
+  font-size: var(--fs-12);
   line-height: 1.65;
 }
 
@@ -1446,31 +1547,190 @@
   gap: 8px;
 }
 
-.ai-ask {
-  display: flex;
-  gap: 6px;
-  padding: 8px 10px;
-  border-top: 1px solid var(--hairline);
+/* --- 一体式 Composer ---------------------------------------------------------- */
+
+/*
+ * 面板底部的一张卡：上半是无边框输入域，下半是单行紧凑操作栏。
+ * 对标 Cursor / Claude Desktop 的一体式输入卡片——聚焦时整卡点亮，
+ * 控件全部收进一行，不再有两排小按钮。
+ */
+.ai-composer {
+  margin: 8px 10px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--input-fill);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
-.ai-ask input::placeholder,
-.ai-ask-inline input::placeholder {
+.ai-composer:focus-within {
+  border-color: var(--accent);
+  /* 柔和外发光：accent 8% 的两层柔影，不用刺眼的高斯光晕。 */
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent),
+    0 0 12px color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.ai-composer-input {
+  display: block;
+  width: 100%;
+  max-height: 92px;
+  padding: 8px 10px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-12);
+  line-height: 1.55;
+  resize: none;
+  overflow-y: auto;
+}
+
+.ai-composer-input::placeholder {
   color: var(--text-2);
 }
 
-.ai-ask input {
-  width: 100%;
-  padding: 6px 9px;
-  border: 1px solid var(--ring);
-  border-radius: var(--r-sm);
-  background: var(--pill-fill);
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
+.ai-composer-input:focus-visible {
+  outline: none;
 }
 
-.ai-ask label {
+.ai-composer-input:disabled {
+  color: var(--text-2);
+  opacity: 0.7;
+}
+
+.ai-composer-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 6px;
+}
+
+/* 左侧控件组：严格单行，320px 面板内也不折行。 */
+.ai-composer-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
   flex: 1 1 auto;
+  white-space: nowrap;
+}
+
+.ai-menu-anchor {
+  position: relative;
+  flex: none;
+}
+
+/* 胶囊触发器：平时透明底，hover 柔和亮底；高度 24px。 */
+.ai-composer-trigger,
+.ai-composer-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-caption);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ai-composer-trigger:hover,
+.ai-composer-chip:hover {
+  background: var(--row-hover);
+  color: var(--text);
+}
+
+/* 触发器标明「调节什么 + 当前值」：名称弱化、取值清晰。 */
+.ai-composer-trigger-name {
+  color: var(--text-3);
+}
+
+.ai-composer-trigger-value {
+  color: var(--text);
+  font-weight: 500;
+}
+
+/* 开启态：accent 软底 + accent 文字。 */
+.ai-composer-chip[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* 向上弹出的液态玻璃菜单：非 macOS 用 card 兜底，macOS 上由 apple.css 接管毛玻璃。 */
+.ai-composer-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 128px;
+  padding: 4px;
+  border: 0.5px solid var(--liquid-border, var(--hairline));
+  border-radius: 12px;
+  background: var(--liquid-bg, var(--card));
+  box-shadow: var(--liquid-rim, none), var(--liquid-shadow, var(--elev-float));
+}
+
+.ai-composer-menu > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-caption);
+  white-space: nowrap;
+  cursor: pointer;
+  text-align: left;
+}
+
+.ai-composer-menu > button:hover {
+  background: var(--row-hover);
+}
+
+.ai-composer-menu > button[aria-checked='true'] {
+  color: var(--accent);
+}
+
+/* 右侧圆形发送：26×26，空输入或忙碌时低透明度禁用。 */
+.ai-composer-send {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.ai-composer-send:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.ai-composer-send:disabled {
+  background: var(--tile);
+  color: var(--text-3);
+  opacity: 0.7;
+  cursor: default;
 }
 
 /* The compact entry in the toolbar over a selection. */
@@ -1499,7 +1759,12 @@
   background: var(--pill-fill);
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-12);
+}
+
+.ai-ask-inline input::placeholder,
+.ai-composer-input::placeholder {
+  color: var(--text-2);
 }
 
 .ai-ask-inline label {
@@ -1567,7 +1832,7 @@
   align-items: center;
   gap: 4px;
   color: var(--accent);
-  font-size: 10.5px;
+  font-size: var(--fs-micro);
 }
 
 .suggestion-head .icon-btn {
@@ -1577,21 +1842,21 @@
 .suggestion-title {
   margin: 6px 0 4px;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-13);
   font-weight: 600;
 }
 
 .suggestion-quick {
   margin: 0 0 6px;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-12);
   line-height: 1.6;
 }
 
 .suggestion-why {
   margin: 0 0 8px;
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--fs-11);
   line-height: 1.5;
 }
 
@@ -1600,6 +1865,134 @@
   flex-wrap: wrap;
   gap: 4px;
   margin-bottom: 6px;
+}
+
+/* --- Saved-highlight card -------------------------------------------------- */
+
+/* The compact editor a click on a highlight opens; fixed to the viewport at the click spot. */
+.highlight-card {
+  position: fixed;
+  z-index: 22;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: calc(100vh - 100px);
+  padding: 10px 12px;
+  overflow-y: auto;
+  border: 1px solid var(--card-edge);
+  border-radius: var(--r-md);
+  background: var(--card);
+  box-shadow: var(--elev-float);
+  /* The component clamps the card's centre into the viewport, so it opens over the highlight. */
+  transform: translateX(-50%);
+}
+
+.highlight-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.highlight-card-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-2);
+  font-size: var(--fs-11);
+  font-weight: 600;
+}
+
+.highlight-card-page {
+  color: var(--text-3);
+  font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
+}
+
+.highlight-card-head .icon-btn {
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+}
+
+.highlight-card-quote {
+  display: -webkit-box;
+  margin: 0;
+  padding: 5px 7px;
+  overflow: hidden;
+  border-radius: var(--r-sm);
+  background: var(--tile);
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.highlight-card-kinds {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--r-sm);
+  background: var(--tile);
+}
+
+.highlight-card-kinds .chip {
+  flex: 1 1 0;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-2);
+  font-size: var(--fs-12);
+}
+
+.highlight-card-kinds .chip:hover {
+  background: transparent;
+  color: var(--text);
+}
+
+.highlight-card-kinds .chip[aria-pressed='true'] {
+  background: var(--card);
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.04),
+    0 1px 2px rgb(0 0 0 / 0.1);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.highlight-card-note {
+  width: 100%;
+  min-height: 64px;
+  max-height: 160px;
+  padding: 6px 8px;
+  border: 1px solid var(--field-edge);
+  border-radius: var(--r-sm);
+  background: var(--input-fill);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-small);
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.highlight-card-note:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.highlight-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.highlight-card-delete,
+.highlight-card-delete:hover {
+  margin-left: auto;
+  color: var(--danger);
 }
 
 /* --- Jump history and outline ---------------------------------------------- */
@@ -1637,14 +2030,14 @@
 
 .outline-title {
   margin-right: auto;
-  font-size: 13px;
+  font-size: var(--fs-13);
   font-weight: 600;
 }
 
 .outline-count {
   margin-right: auto;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1684,7 +2077,7 @@
   margin: 0;
   padding: 12px;
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--fs-13);
   line-height: 1.6;
 }
 
@@ -1742,7 +2135,7 @@
   background: none;
   color: var(--text-2);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-13);
   line-height: 1.45;
   text-align: left;
   cursor: pointer;
@@ -1789,7 +2182,7 @@
   min-width: 2.4em;
   padding-left: 8px;
   color: var(--text-3);
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -1804,7 +2197,7 @@
   margin: 0;
   padding: 4px 8px;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--fs-11);
   letter-spacing: 0.04em;
 }
 
@@ -1854,7 +2247,7 @@
   background: none;
   color: var(--text-2);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--fs-small);
   text-align: left;
   cursor: pointer;
 }
@@ -1905,7 +2298,7 @@
   border-radius: var(--r-pill);
   background: var(--input-fill);
   color: var(--text-2);
-  font-size: 10.5px;
+  font-size: var(--fs-micro);
 }
 
 /* A question the reader marked answered: the same pill, but it says so quietly. */
@@ -1917,7 +2310,7 @@
   flex: none;
   margin-left: auto;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--fs-11);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1925,6 +2318,17 @@
   display: none;
   flex: none;
   padding-right: 4px;
+}
+
+/* 区块级操作行（摘要卡/核心引用的确认与二级操作）。
+   绝不复用 `.outline-mark-actions`——那个类默认 display:none，只在目录行悬停时显示；
+   区块按钮不在目录行里，复用它就是永远不可见。 */
+.outline-section-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-self: flex-start;
+  gap: 6px;
 }
 
 .outline-mark:hover .outline-mark-actions,
@@ -1961,7 +2365,7 @@
   background: var(--input-fill);
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .outline-mark-edit--note {
@@ -2042,7 +2446,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--fs-small);
   text-align: left;
 }
 
@@ -2066,7 +2470,7 @@
   flex: none;
   margin-left: auto;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--fs-11);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2126,14 +2530,14 @@
 
 .outline-glossary-term {
   color: var(--text);
-  font-size: 12.5px;
+  font-size: var(--fs-small);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .outline-glossary-definition {
   color: var(--text-2);
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   overflow-wrap: anywhere;
 }
 
@@ -2148,7 +2552,7 @@
 
 .outline-glossary-definition-input {
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-12);
   resize: vertical;
 }
 
@@ -2175,13 +2579,13 @@
 
 .glossary-hover-term {
   color: var(--text);
-  font-size: 12.5px;
+  font-size: var(--fs-small);
 }
 
 .glossary-hover-definition {
   margin: 0;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-12);
   overflow-wrap: anywhere;
 }
 
@@ -2223,7 +2627,7 @@
 .outline-summary-text {
   margin: 0;
   color: var(--text-2);
-  font-size: 12.5px;
+  font-size: var(--fs-small);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -2231,7 +2635,7 @@
 .outline-summary-meta {
   margin: 0;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--fs-11);
 }
 
 .outline-summary-actions {
@@ -2242,4 +2646,189 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+/* ---- 核心引用（cited works） section ---------------------------------------- */
+
+.outline-cited {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 2px 0 8px;
+  padding: 4px 8px;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+}
+
+.outline-cited .btn {
+  height: 24px;
+  padding: 0 8px;
+  font-size: var(--fs-caption);
+}
+
+.outline-cited-fold {
+  width: 18px;
+  height: 18px;
+}
+
+.outline-cited-fold svg {
+  transition: transform 0.15s ease;
+}
+
+.outline-cited-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.outline-cited-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 9px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  background: var(--tile);
+}
+
+.outline-cited-item-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.outline-cited-role {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--fs-11);
+  line-height: 1.4;
+}
+
+.outline-cited-item-title {
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.outline-cited-basis {
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--fs-11);
+}
+
+.outline-cited-line {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.outline-cited-label {
+  margin-right: 5px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--tile);
+  color: var(--text-3);
+  font-size: var(--fs-11);
+}
+
+.outline-cited-item-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.outline-cited-pages {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.outline-cited-page {
+  padding: 1px 7px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--text-2);
+  font-size: var(--fs-11);
+  cursor: pointer;
+}
+
+.outline-cited-page:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.outline-cited-candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.outline-cited-candidate {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 6px;
+  border-radius: var(--r-sm);
+}
+
+.outline-cited-candidate:hover {
+  background: var(--tile);
+}
+
+.outline-cited-check {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.outline-cited-check input {
+  flex: none;
+  margin: 0;
+  transform: translateY(1px);
+}
+
+.outline-cited-candidate-title {
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--fs-12);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outline-cited-candidate-meta {
+  padding-left: 20px;
+  color: var(--text-3);
+  font-size: var(--fs-11);
+}
+
+.outline-cited-confirm {
+  align-self: flex-start;
 }

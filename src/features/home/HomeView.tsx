@@ -2,6 +2,7 @@ import { ArrowRight, BookOpen, FileUp, FolderOpen, Library, ListTodo, Plus } fro
 import { useMemo } from 'react';
 import { authorCredit, paperStatus, type Paper } from '../../domain/papers';
 import type { Project } from '../../domain/project';
+import { isMacDesktop } from '../../services/desktop/platform';
 import { formatRelativeDay } from '../../ui/format';
 
 /** The workbench shows a short list, not the whole library. */
@@ -77,8 +78,15 @@ export function HomeView({
   }, [papers]);
 
   return (
-    <section className="home" aria-label="首页">
-      <header className="home-head">
+    <section
+      className="home"
+      aria-label="首页"
+      /* macOS：页面自身的空白（顶带、左右边距、内容间空隙）也是拖动区；'true' 只让
+         点中 section 本体（padding/空白）时拖动，卡片、按钮等子元素不受影响。 */
+      data-tauri-drag-region={isMacDesktop() ? 'true' : undefined}
+    >
+      {/* macOS：头部整行是拖动区（deep = 子树内任意位置可拖，按钮等可点击元素自动豁免）。 */}
+      <header className="home-head" data-tauri-drag-region={isMacDesktop() ? 'deep' : undefined}>
         <h1 className="home-title">工作台</h1>
 
         <div className="home-actions">

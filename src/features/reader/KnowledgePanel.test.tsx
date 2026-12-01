@@ -267,7 +267,7 @@ describe('KnowledgePanel', () => {
     renderPanel(analysis);
     expect(screen.getByText('本地已有知识')).toBeInTheDocument();
     expect(screen.getByText('KZG commitment')).toBeInTheDocument();
-    expect(screen.getByText(/打开面板不会调用模型/)).toBeInTheDocument();
+    expect(screen.queryByText(/这一部分是本地知识库里的内容/)).toBeNull();
     expect(screen.getByText(/发送前确认/)).toBeInTheDocument();
     expect(screen.getByText(/使用第 1 页/)).toBeInTheDocument();
     expect(screen.getByText(/不会发起在线调用/)).toBeInTheDocument();

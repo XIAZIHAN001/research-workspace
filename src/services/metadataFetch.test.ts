@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fetchPaperMetadata } from './metadataFetch';
+import {
+  cleanAbstract,
+  fetchCitedAbstract,
+  fetchPaperMetadata,
+  restoreOpenAlexAbstract,
+} from './metadataFetch';
 
 const CROSSREF_BODY = JSON.stringify({
   message: {
@@ -83,5 +88,114 @@ describe('fetchPaperMetadata', () => {
     expect(await fetchPaperMetadata({ arxivId: '9999.99999' }, fetchImpl)).toStrictEqual({
       status: 'not-found',
     });
+  });
+});
+
+describe('cited-work abstracts', () => {
+  it('keeps the Crossref abstract and strips the JATS tags', async () => {
+    const body = JSON.stringify({
+      message: {
+        title: ['A Paper With An Abstract'],
+        abstract:
+          '<jats:p>We propose <jats:italic>HNSW</jats:italic>, a graph-based index.</jats:p>\n<jats:p>It answers queries in logarithmic time.</jats:p>',
+      },
+    });
+    const fetchImpl: FetchMock = vi.fn(() => ok(body));
+    const outcome = await fetchPaperMetadata({ doi: '10.1000/abc' }, fetchImpl);
+    expect(outcome.status).toBe('ok');
+    if (outcome.status === 'ok') {
+      expect(outcome.metadata.abstract).toBe(
+        'We propose HNSW, a graph-based index. It answers queries in logarithmic time.',
+      );
+    }
+  });
+
+  it('reads the arXiv <summary> as the abstract', async () => {
+    const body = `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <id>http://arxiv.org/abs/2401.12345v1</id>
+    <title>Efficient And Robust</title>
+    <author><name>Y. Malkov</name></author>
+    <published>2024-01-05T00:00:00Z</published>
+    <summary>
+      We study navigable small-world graphs
+      and their query performance.
+    </summary>
+  </entry>
+</feed>`;
+    const fetchImpl: FetchMock = vi.fn(() => ok(body));
+    const outcome = await fetchPaperMetadata({ arxivId: '2401.12345' }, fetchImpl);
+    expect(outcome.status).toBe('ok');
+    if (outcome.status === 'ok') {
+      expect(outcome.metadata.abstract).toBe(
+        'We study navigable small-world graphs and their query performance.',
+      );
+    }
+  });
+
+  it('restores an OpenAlex inverted index into readable prose', () => {
+    expect(restoreOpenAlexAbstract({ We: [0], propose: [1], graphs: [3] })).toBe(
+      'We propose graphs',
+    );
+    // Position gaps become spaces; positions that are not integers are ignored.
+    expect(restoreOpenAlexAbstract({})).toBeNull();
+    expect(restoreOpenAlexAbstract({ word: [-1, 9999] })).toBeNull();
+  });
+
+  it('truncates an abstract to the hard ceiling and cleans the raw text', () => {
+    expect(cleanAbstract('  a<br/>b\tc  ')).toBe('a b c');
+    expect(cleanAbstract('x'.repeat(2000))).toHaveLength(1800);
+  });
+
+  it('asks OpenAlex by title when the registries have no abstract, and accepts a good match', async () => {
+    const title = 'Efficient and robust approximate nearest neighbor search';
+    const crossref = JSON.stringify({ message: { title: [title] } }); // no abstract field
+    const openalex = JSON.stringify({
+      results: [
+        {
+          title,
+          abstract_inverted_index: { Hierarchical: [0], navigable: [1], graphs: [2] },
+        },
+      ],
+    });
+    const fetchImpl: FetchMock = vi.fn((input: string) =>
+      ok(String(input).includes('openalex') ? openalex : crossref),
+    );
+    expect(await fetchCitedAbstract({ doi: '10.1000/hnsw', arxivId: null, title }, fetchImpl)).toBe(
+      'Hierarchical navigable graphs',
+    );
+    expect(fetchImpl.mock.calls.some((call) => String(call[0]).includes('api.openalex.org'))).toBe(
+      true,
+    );
+  });
+
+  it('refuses an OpenAlex result whose title barely matches, rather than risking the wrong paper', async () => {
+    const crossref = JSON.stringify({ message: { title: ['Completely Unrelated Survey'] } });
+    const openalex = JSON.stringify({
+      results: [
+        {
+          title: 'A Totally Different Paper About Birds',
+          abstract_inverted_index: { Birds: [0], fly: [1] },
+        },
+      ],
+    });
+    const fetchImpl: FetchMock = vi.fn((input: string) =>
+      ok(String(input).includes('openalex') ? openalex : crossref),
+    );
+    expect(
+      await fetchCitedAbstract(
+        { doi: null, arxivId: null, title: 'Efficient and robust nearest neighbor search' },
+        fetchImpl,
+      ),
+    ).toBeNull();
+  });
+
+  it('never asks anything when the candidate has neither identifier nor title', async () => {
+    const fetchImpl: FetchMock = vi.fn();
+    expect(
+      await fetchCitedAbstract({ doi: null, arxivId: null, title: '  ' }, fetchImpl),
+    ).toBeNull();
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

@@ -99,6 +99,15 @@ const PAGE_ROLE: Record<RetrievalPlan['segments'][number]['role'], KnowledgePass
   context: 'context',
 };
 
+/**
+ * 服务端对 `focus` 的上限（LIMITS.questionChars，字符数）。
+ *
+ * 选中原文可能远比一屏长——一个 1468 字的选区原样作为 focus 发送，会被服务的
+ * 校验拒收（400「focus 过长」），重试永远不会成功。截断到上限以内：focus 只用于
+ * 引导模型注意选区，不参与逐字校验，截断不损失任何校验依据。
+ */
+const MAX_FOCUS_CHARS = 1000;
+
 function messageFor(outcome: Extract<KnowledgeOutcome, { ok: false }>): string {
   return outcome.failure.message;
 }
@@ -315,7 +324,7 @@ export function useKnowledgeAnalysis(
         page: context.currentPage,
         pdfSha256: context.pdfSha256,
       },
-      focus: context.selection?.quote ?? '',
+      focus: (context.selection?.quote ?? '').slice(0, MAX_FOCUS_CHARS),
       scope: context.selection === null ? 'page' : 'selection',
       passages: plan.segments.map((segment) => ({
         id: segment.id,

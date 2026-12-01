@@ -34,6 +34,18 @@
   --fs-small: 12.5px;
   --fs-caption: 11.5px;
   --fs-micro: 10.5px;
+  /*
+   * 组件层补充阶梯。历史上大量组件把字号写死成 px（13/12/11/10/14…），导致
+   * 「界面字号」档位对它们完全不生效。这些 token 的默认值与历史硬编码逐像素一致，
+   * 档位缩放只在下方 data-ui-font 规则里做一次；密度不参与，与原行为一致。
+   */
+  --fs-10: 10px;
+  --fs-11: 11px;
+  --fs-12: 12px;
+  --fs-13: 13px;
+  --fs-14: 14px;
+  --fs-14-5: 14.5px;
+  --fs-20: 20px;
 
   /* Tracking: CJK display text is set slightly open, Latin display text slightly tight. */
   --tracking-title: 0.01em;
@@ -192,6 +204,17 @@
   --primary-rim: rgb(255 255 255 / 0);
   --primary-shadow: rgb(0 0 0 / 0.28);
   --primary-glow: rgb(0 0 0 / 0.3);
+
+  /*
+   * Liquid Glass：悬浮交互层（选字浮条、浮卡、菜单、Toast、检索弹窗、阅读器顶栏）的
+   * 统一材质变量。变量全局定义，但只在 macOS（html[data-platform='macos']）下由
+   * apple.css 应用——Windows 与浏览器保持原有实色外观。深度靠 rim（顶部镜面内高光）
+   * 与 --liquid-shadow 承担。
+   */
+  --liquid-bg: rgb(255 255 255 / 0.74);
+  --liquid-border: rgb(255 255 255 / 0.65);
+  --liquid-rim: inset 0 1px 0 rgb(255 255 255 / 0.85);
+  --liquid-shadow: 0 2px 6px rgb(0 0 0 / 0.06), 0 18px 44px -16px rgb(0 0 0 / 0.22);
 }
 
 /*
@@ -285,6 +308,12 @@
   --primary-rim: rgb(255 255 255 / 0);
   --primary-shadow: rgb(0 0 0 / 0.5);
   --primary-glow: rgb(255 255 255 / 0.2);
+
+  /* Liquid Glass：深色档位。背景随 --dark-* 滑杆保持中性，不引入蓝灰。 */
+  --liquid-bg: rgb(36 36 40 / 0.74);
+  --liquid-border: rgb(255 255 255 / 0.14);
+  --liquid-rim: inset 0 1px 0 rgb(255 255 255 / 0.16);
+  --liquid-shadow: 0 4px 12px rgb(0 0 0 / 0.5), 0 24px 56px -20px rgb(0 0 0 / 0.85);
 }
 
 /*
@@ -322,6 +351,13 @@
   --fs-row: 16.5px;
   --fs-small: 14px;
   --fs-caption: 13px;
+  --fs-micro: 11.5px;
+  --fs-10: 11px;
+  --fs-11: 12.5px;
+  --fs-12: 13.5px;
+  --fs-13: 16px;
+  --fs-14: 17px;
+  --fs-14-5: 17.5px;
 }
 
 :root[data-ui-font='larger'] {
@@ -329,6 +365,13 @@
   --fs-row: 18px;
   --fs-small: 15px;
   --fs-caption: 14px;
+  --fs-micro: 12.5px;
+  --fs-10: 12px;
+  --fs-11: 13.5px;
+  --fs-12: 14.5px;
+  --fs-13: 17.5px;
+  --fs-14: 18.5px;
+  --fs-14-5: 19px;
 }
 
 :root[data-scroll-edge='standard'] {

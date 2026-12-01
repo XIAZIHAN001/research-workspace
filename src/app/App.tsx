@@ -41,6 +41,7 @@ import { buildPaperReport, reportFileName } from '../domain/paperReport';
 import { downloadTextFile } from '../services/download';
 import type { AiClient } from '../features/reader/useAiReading';
 import type { PaperEdit } from '../domain/papers';
+import { normalizeTitle } from '../domain/normalize';
 import { makeId } from '../services/ids';
 import { askAi } from '../services/ai/client';
 import { isDue } from '../domain/review';
@@ -55,6 +56,8 @@ import { useNow } from '../ui/useNow';
 import { PROJECTS_BACKUP_KEY, PROJECTS_CORRUPT_KEY } from './config';
 import { useSidebar } from './useSidebar';
 import { useLayoutPreset } from './useLayoutPreset';
+import { shortcutBlocked, togglesSidebar, readerZoomShortcut } from './shortcuts';
+import { stepUiFont } from '../features/theme/appearancePrefs';
 import { WindowBar } from './WindowBar';
 import { isDesktopApp } from '../services/desktop/aiService';
 import { isMacOS } from '../services/desktop/platform';
@@ -372,6 +375,36 @@ export function App({
       window.removeEventListener('keydown', onKeyDown);
     };
   }, []);
+
+  // Cmd/Ctrl + \ (or B) folds the sidebar from anywhere. A field or an open dialog keeps its
+  // own keys: toggling the layout while someone is naming a project would be a surprise.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (!togglesSidebar(event) || shortcutBlocked(event.target)) return;
+      event.preventDefault();
+      toggleSidebar();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [toggleSidebar]);
+
+  // 阅读器之外，原生的 Cmd/Ctrl + = / - / 0 步进「界面字号」（Safari「放大文字」的语义）；
+  // 阅读器内同样的键由 useReaderZoomKeys 接管去缩放论文，这里不监听、不重复触发。
+  useEffect(() => {
+    if (view === 'reader') return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      const action = readerZoomShortcut(event);
+      if (action === null || shortcutBlocked(event.target)) return;
+      event.preventDefault();
+      appearance.setUiFont(stepUiFont(appearance.uiFont, action));
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [view, appearance.uiFont, appearance.setUiFont, appearance]);
 
   // Reading position: kept in a ref until the page has been still for a moment, so a fast
   // scroll does not write the workspace on every page it passes.
@@ -707,6 +740,64 @@ export function App({
               onClearSummary={() => {
                 actions.updatePaper(readingPaper.id, { summary: null });
               }}
+              onSaveKnowledgeBrief={(brief) => {
+                actions.updatePaper(readingPaper.id, { knowledgeBrief: brief });
+                setNotice('已生成全文知识背景，AI 提问将携带全文脉络。');
+              }}
+              onSaveCitedWorks={(brief) => {
+                actions.updatePaper(readingPaper.id, { citedWorks: brief });
+                setNotice('已生成核心引用精要，AI 提问将自动携带这份背景。');
+              }}
+              onClearCitedWorks={() => {
+                actions.updatePaper(readingPaper.id, { citedWorks: null });
+              }}
+              onAddCitedWork={
+                selected === null
+                  ? undefined
+                  : (item) => {
+                      const projectId = selected.id;
+                      // 先查重：标识符（DOI/arXiv）优先；都没有时按标题匹配，
+                      // 避免同一篇被引文献重复入库。
+                      const known = paperList.find(
+                        (paper) =>
+                          (item.doi !== undefined && paper.doi === item.doi) ||
+                          (item.arxivId !== undefined && paper.arxivId === item.arxivId) ||
+                          (item.doi === undefined &&
+                            item.arxivId === undefined &&
+                            normalizeTitle(paper.title) === normalizeTitle(item.title)),
+                      );
+                      if (known !== undefined) {
+                        const project = projects.find((candidate) => candidate.id === projectId);
+                        const alreadyThere =
+                          project !== undefined &&
+                          (project.corePaperId === known.id ||
+                            project.relatedPaperIds.includes(known.id));
+                        actions.linkPaper(projectId, known.id);
+                        setNotice(
+                          alreadyThere
+                            ? `《${known.title}》已经在《${project?.name ?? ''}》里了。`
+                            : `已把《${known.title}》加入《${project?.name ?? ''}》。`,
+                        );
+                        return;
+                      }
+                      const outcome = actions.referencePaper(projectId, {
+                        title: item.title,
+                        ...(item.authors === undefined ? {} : { authors: item.authors }),
+                        ...(item.year === undefined ? {} : { year: item.year }),
+                        ...(item.doi === undefined ? {} : { doi: item.doi }),
+                        ...(item.arxivId === undefined ? {} : { arxivId: item.arxivId }),
+                      });
+                      if (outcome.status === 'linked') {
+                        setNotice(
+                          `已把《${outcome.paper.title}》作为关联论文加入《${selected.name}》。`,
+                        );
+                      } else if (outcome.status === 'conflict') {
+                        setNotice('这个标识符指向多篇已有论文，请到项目页手动确认要关联哪一篇。');
+                      } else {
+                        setNotice('这条文献缺少可用信息，无法加入项目。');
+                      }
+                    }
+              }
               onAddBookmark={(page, label) => {
                 const created = createBookmark(
                   { paperId: readingPaper.id, page, label },

@@ -22,8 +22,14 @@ import type {
   AiPaperRef,
 } from './types';
 
-/** Matches the service's own default; the interface may lower it, never raise it. */
-export const DEFAULT_TIMEOUT_MS = 60_000;
+/**
+ * 与服务端的默认预算一致（`server/config.mjs` 的 DEFAULT_TIMEOUT_MS）。
+ *
+ * 思考模式的调用经常超过一分钟：实测一条解释 21–25 秒，而全文上下文 + 思考档位
+ * 提高（标准/深入）可以轻松跑过 60 秒。浏览器侧若比服务端先放弃，就会出现
+ * 「模型在限定时间内没有返回」——明明服务还在正常思考。这里两侧必须同步收紧或放宽。
+ */
+export const DEFAULT_TIMEOUT_MS = 120_000;
 
 export interface AiClientOptions {
   signal?: AbortSignal;
@@ -118,6 +124,20 @@ function kindFor(status: number, code: unknown): AiFailureKind {
   return 'unknown';
 }
 
+/**
+ * Reads one rejected response into a failure.
+ *
+ * A 400 from our own service always carries a specific, readable reason ("段落 X 超过 2000 字");
+ * showing that beats the generic wording, because it is exactly the kind of mistake the reader
+ * can fix or report. Other statuses stay generic — an upstream body may quote the prompt back,
+ * and this interface never prints it.
+ */
+function failureFor(response: Response, payload: unknown): AiFailure {
+  const code = isFailure(payload) ? payload.error : undefined;
+  const detail = code === 'bad-request' && isFailure(payload) ? payload.message : undefined;
+  return describeFailure(kindFor(response.status, code), detail);
+}
+
 function isFailure(value: unknown): value is { error: string; message: string } {
   return (
     typeof value === 'object' &&
@@ -188,8 +208,7 @@ export async function askAi(
     }
 
     if (!response.ok) {
-      const code = isFailure(payload) ? payload.error : undefined;
-      return { ok: false, failure: describeFailure(kindFor(response.status, code)) };
+      return { ok: false, failure: failureFor(response, payload) };
     }
     if (!isAnswer(payload)) return { ok: false, failure: describeFailure('upstream') };
     return { ok: true, answer: payload };
@@ -293,8 +312,7 @@ export async function analyzeDifficulties(
     }
 
     if (!response.ok) {
-      const code = isFailure(payload) ? payload.error : undefined;
-      return { ok: false, failure: describeFailure(kindFor(response.status, code)) };
+      return { ok: false, failure: failureFor(response, payload) };
     }
     if (!isAnalysis(payload)) return { ok: false, failure: describeFailure('upstream') };
     return { ok: true, value: payload };
@@ -376,8 +394,7 @@ export async function analyzeKnowledge(
     }
 
     if (!response.ok) {
-      const code = isFailure(payload) ? payload.error : undefined;
-      return { ok: false, failure: describeFailure(kindFor(response.status, code)) };
+      return { ok: false, failure: failureFor(response, payload) };
     }
     if (!isKnowledgeAnalysis(payload)) return { ok: false, failure: describeFailure('upstream') };
     return { ok: true, analysis: payload };

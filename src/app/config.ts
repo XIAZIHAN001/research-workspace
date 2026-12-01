@@ -29,6 +29,12 @@ export const ZOOM_LAST_STORAGE_KEY = 'rw.zoomLast';
 export const DENSITY_STORAGE_KEY = 'rw.density';
 /** The UI text size step. Never affects the PDF pages themselves. */
 export const UI_FONT_STORAGE_KEY = 'rw.uiFont';
+/** AI 提问是否默认补一小节领域前置知识（阅读会话间保持）。 */
+export const AI_PREREQUISITES_STORAGE_KEY = 'rw.aiPrerequisites';
+/** AI 提问的思考程度档位（none/low/high/max）；缺省表示跟随服务配置。 */
+export const AI_EFFORT_STORAGE_KEY = 'rw.aiEffort';
+/** AI 回复偏好（语言/详略/格式/风格/领域视角），设置弹窗与 AI 面板共享。 */
+export const AI_PROMPT_PREFS_STORAGE_KEY = 'rw.aiPromptPrefs';
 /** How strongly scrolling surfaces fade at their edges: off, soft (default) or standard. */
 export const SCROLL_EDGE_STORAGE_KEY = 'rw.scrollEdge';
 /** The spaced-repetition schedule for confirmed concepts. Own key, own version (reviewStore). */

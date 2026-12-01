@@ -23,6 +23,11 @@
    does not have outside dialogs — evaluated and consciously not applied.
 */
 
+/* The settings dialog is excluded on purpose: its scroller is a grid column beside a fixed
+   nav, and sticky pseudo-elements there spanned both columns, missed the padding and let
+   sliders and dropdowns punch through the fade. The dialog head's own hairline does the
+   separating instead. */
+
 .ai-scroll,
 .sidebar-scroll,
 .outline-scroll,
@@ -30,8 +35,7 @@
 .knowledge-list,
 .concept-graph-scroll,
 .main,
-.global-search-results,
-.dialog:has(.settings) .settings {
+.global-search-results {
   --scroll-edge-from: var(--color-bg-panel);
 }
 
@@ -60,9 +64,7 @@
 .main::before,
 .main::after,
 .global-search-results::before,
-.global-search-results::after,
-.dialog:has(.settings) .settings::before,
-.dialog:has(.settings) .settings::after {
+.global-search-results::after {
   content: '';
   position: sticky;
   z-index: 2;
@@ -80,8 +82,7 @@
 .knowledge-list::before,
 .concept-graph-scroll::before,
 .main::before,
-.global-search-results::before,
-.dialog:has(.settings) .settings::before {
+.global-search-results::before {
   top: 0;
   background: linear-gradient(to bottom, var(--scroll-edge-from), transparent);
 }
@@ -93,8 +94,14 @@
 .knowledge-list::after,
 .concept-graph-scroll::after,
 .main::after,
-.global-search-results::after,
-.dialog:has(.settings) .settings::after {
+.global-search-results::after {
   bottom: 0;
   background: linear-gradient(to top, var(--scroll-edge-from), transparent);
+}
+
+/* AI 回复区明确不用边缘渐隐：打字机渐进输出时，最新一行恰好落在底部渐隐带里，
+   内容会以半透明残影的形式被压住（渐显渐隐穿模）。此处整个关掉，内容直接到边。 */
+.ai-scroll::before,
+.ai-scroll::after {
+  content: none;
 }

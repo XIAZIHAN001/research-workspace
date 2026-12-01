@@ -78,6 +78,35 @@ describe('createDeepSeekProvider', () => {
     expect(calls[1].body.temperature).toBe(0.3);
   });
 
+  it("honours the ask panel's per-request reasoning effort, bounded to the documented values", async () => {
+    const { fetchImpl, calls } = stubFetch(() => okBody('{"answer":"ok","citations":[]}'));
+    const provider = createDeepSeekProvider({ ...CONFIG, fetchImpl });
+    // A request without one keeps the configured default.
+    await provider.complete({ system: 'S', messages: [], meta: {} });
+    expect(calls[0].body.reasoning_effort).toBe('low');
+    await provider.complete({ system: 'S', messages: [], meta: {}, reasoningEffort: 'max' });
+    expect(calls[1].body.reasoning_effort).toBe('max');
+    await provider.complete({ system: 'S', messages: [], meta: {}, reasoningEffort: 'none' });
+    expect(calls[2].body.thinking).toEqual({ type: 'enabled' });
+    expect(calls[2].body.reasoning_effort).toBe('none');
+    // An unknown value falls back to the configured default rather than being forwarded.
+    await provider.complete({ system: 'S', messages: [], meta: {}, reasoningEffort: 'extreme' });
+    expect(calls[3].body.reasoning_effort).toBe('low');
+  });
+
+  it('keeps a disabled thinking mode off, whatever the panel asks for', async () => {
+    const { fetchImpl, calls } = stubFetch(() => okBody('{"answer":"ok","citations":[]}'));
+    const provider = createDeepSeekProvider({
+      ...CONFIG,
+      thinking: 'disabled',
+      reasoningEffort: 'low',
+      fetchImpl,
+    });
+    await provider.complete({ system: 'S', messages: [], meta: {}, reasoningEffort: 'max' });
+    expect(calls[0].body.thinking).toEqual({ type: 'disabled' });
+    expect(calls[0].body.reasoning_effort).toBe('none');
+  });
+
   it('reports the model and the token usage it was given', async () => {
     const { fetchImpl } = stubFetch(() => okBody('{"answer":"ok","citations":[]}'));
     const provider = createDeepSeekProvider({ ...CONFIG, fetchImpl });

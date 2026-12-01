@@ -14,6 +14,8 @@ const HINTS: Record<PaperMode, string> = {
 interface PaperModeSwitchProps {
   pref: PaperMode;
   onChange: (mode: PaperMode) => void;
+  /** Shows the current mode's name beside the swatch; the toolbar keeps the icon-only trigger. */
+  showLabel?: boolean;
 }
 
 /**
@@ -28,7 +30,7 @@ interface PaperModeSwitchProps {
  * the paper. They are adjacent on purpose, because the two are easy to confuse and a reader who
  * wants a dark reader usually wants both.
  */
-export function PaperModeSwitch({ pref, onChange }: PaperModeSwitchProps) {
+export function PaperModeSwitch({ pref, onChange, showLabel = false }: PaperModeSwitchProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -58,6 +60,7 @@ export function PaperModeSwitch({ pref, onChange }: PaperModeSwitchProps) {
         ref={trigger}
         type="button"
         className="chip paper-modes__trigger"
+        data-label={showLabel ? 'true' : undefined}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={`${id}-menu`}
@@ -68,6 +71,7 @@ export function PaperModeSwitch({ pref, onChange }: PaperModeSwitchProps) {
         }}
       >
         <span className="paper-modes__swatch" data-mode={pref} aria-hidden="true" />
+        {showLabel && <span className="paper-modes__label">{PAPER_MODE_LABEL[pref]}</span>}
         <ChevronDown size={13} aria-hidden="true" />
       </button>
       {open && (

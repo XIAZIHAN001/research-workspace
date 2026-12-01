@@ -2,6 +2,7 @@ import { FileUp, Library, Pencil, SquareArrowOutUpRight, Unlink } from 'lucide-r
 import type { Annotation } from '../../domain/annotation';
 import type { Paper } from '../../domain/papers';
 import type { Project } from '../../domain/project';
+import { isMacDesktop } from '../../services/desktop/platform';
 import { KnowledgeView } from '../knowledge/KnowledgeView';
 import type { KnowledgeApi } from '../knowledge/useKnowledgeApi';
 import { PaperRow } from '../papers/PaperRow';
@@ -70,11 +71,18 @@ export function ProjectView({
     .filter((paper): paper is Paper => paper !== undefined);
 
   return (
-    <article className="project" aria-labelledby="project-title">
+    <article
+      className="project"
+      aria-labelledby="project-title"
+      /* macOS：页面空白带也是拖动区（'true' 只作用于 article 本体的 padding/空隙）。 */
+      data-tauri-drag-region={isMacDesktop() ? 'true' : undefined}
+    >
+      {/* macOS：标题即拖动区。 */}
       <h1
         id="project-title"
         className="project-title"
         data-long={Array.from(project.name).length > LONG_TITLE}
+        data-tauri-drag-region={isMacDesktop() ? 'deep' : undefined}
       >
         {project.name}
       </h1>

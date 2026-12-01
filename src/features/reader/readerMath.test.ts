@@ -10,6 +10,7 @@ import {
   PAGE_GUTTER,
   pageAtOffset,
   pageTops,
+  pinchScale,
   previousScale,
   renderWindow,
   totalHeight,
@@ -53,6 +54,20 @@ describe('zoom steps', () => {
   it('treats an off-step scale as if it were on the grid', () => {
     expect(nextScale(1.1)).toBe(1.25);
     expect(previousScale(1.1)).toBe(1);
+  });
+});
+
+describe('pinchScale', () => {
+  it('zooms in when the pinch delta is negative and out when it is positive', () => {
+    expect(pinchScale(1, -100)).toBeGreaterThan(1);
+    expect(pinchScale(1, 100)).toBeLessThan(1);
+    expect(pinchScale(1, 0)).toBe(1);
+  });
+
+  it('clamps to the reader’s zoom bounds and ignores a broken delta', () => {
+    expect(pinchScale(1, -100_000)).toBe(MAX_SCALE);
+    expect(pinchScale(1, 100_000)).toBe(MIN_SCALE);
+    expect(pinchScale(1.5, Number.NaN)).toBe(1.5);
   });
 });
 

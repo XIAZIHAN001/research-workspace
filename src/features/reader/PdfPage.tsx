@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { Annotation, NormalizedRect } from '../../domain/annotation';
 import { paperBackground, recolorImageDataAsync, type PaperPalette } from './paperTheme';
+import { linkHotspotsFor, type PdfLinkHotspot, type PdfLinkTarget } from './pdfLinks';
 import { isRenderCancelled, loadPdfjs, type PDFDocumentProxy } from './pdfjs';
 
 interface PdfPageProps {
@@ -52,6 +53,10 @@ interface PdfPageProps {
    */
   suggestions?: readonly { id: string; title: string; rects: readonly NormalizedRect[] }[];
   onSuggestionClick?: (id: string, spot: { x: number; y: number }) => void;
+  /** Opens the reader's editing card for a saved highlight, at the click position. */
+  onAnnotationClick?: (annotation: Annotation, spot: { x: number; y: number }) => void;
+  /** Follows a PDF link: another page in this file, or a web page outside it. */
+  onLinkClick?: (target: PdfLinkTarget) => void;
 }
 
 /** Above this the canvas stops growing: more pixels cost memory without being visible. */
@@ -81,9 +86,22 @@ export function PdfPage({
   palette = 'original',
   suggestions = [],
   onSuggestionClick,
+  onAnnotationClick,
+  onLinkClick,
   onMeasure,
 }: PdfPageProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  /**
+   * Clickable PDF links, tagged with the page and document they were read from.
+   *
+   * Keying the state instead of clearing it in an effect keeps a page that scrolls out of the
+   * render window from showing the previous page's links for a frame.
+   */
+  const [loadedLinks, setLoadedLinks] = useState<{
+    doc: PDFDocumentProxy;
+    page: number;
+    items: readonly PdfLinkHotspot[];
+  } | null>(null);
   /** The page's own size at scale 1 — what the reader stores and multiplies by the zoom. */
   const [intrinsic, setIntrinsic] = useState<{ width: number; height: number } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -140,6 +158,29 @@ export function PdfPage({
         : { width: intrinsic.width * scale, height: intrinsic.height * scale },
     [intrinsic, scale],
   );
+
+  // Links belong to the page, not to the zoom: their rectangles are stored as fractions, so
+  // they are read once and survive every scale change without re-asking pdf.js.
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const page = await doc.getPage(pageNumber);
+        const annotations = await page.getAnnotations();
+        const found = await linkHotspotsFor(doc, page, annotations);
+        if (!cancelled) setLoadedLinks({ doc, page: pageNumber, items: found });
+      } catch {
+        // A page whose annotations cannot be read is still readable; it simply has no links.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [doc, pageNumber, active]);
+
+  const links =
+    active && loadedLinks?.doc === doc && loadedLinks.page === pageNumber ? loadedLinks.items : [];
 
   useEffect(() => {
     const host = hostRef.current;
@@ -262,6 +303,33 @@ export function PdfPage({
       }}
     >
       <div ref={hostRef} className="pdf-host" />
+      {links.length > 0 && (
+        <div className="pdf-link-layer">
+          {links.map((link) => (
+            <button
+              key={link.id}
+              type="button"
+              className="pdf-link"
+              title={link.title}
+              aria-label={link.title}
+              style={{
+                left: `${String(link.rect.x * 100)}%`,
+                top: `${String(link.rect.y * 100)}%`,
+                width: `${String(link.rect.width * 100)}%`,
+                height: `${String(link.rect.height * 100)}%`,
+              }}
+              onMouseUp={(event) => {
+                // Following a link is not a text selection.
+                event.stopPropagation();
+              }}
+              onClick={(event) => {
+                event.stopPropagation();
+                onLinkClick?.(link.target);
+              }}
+            />
+          ))}
+        </div>
+      )}
       {(spotlight !== null && spotlight.length > 0) || annotations.length > 0 ? (
         <div className="annotation-layer">
           {spotlight?.map((rect, index) => (
@@ -293,6 +361,17 @@ export function PdfPage({
                     top: `${String(rect.y * 100)}%`,
                     width: `${String(rect.width * 100)}%`,
                     height: `${String(rect.height * 100)}%`,
+                  }}
+                  onMouseUp={(event) => {
+                    // A click on a saved highlight opens its card; it is not a new selection.
+                    event.stopPropagation();
+                  }}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onAnnotationClick?.(annotation, {
+                      x: event.clientX,
+                      y: event.clientY,
+                    });
                   }}
                 />
               ))}

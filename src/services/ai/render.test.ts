@@ -52,6 +52,55 @@ describe('segmentParagraph', () => {
   });
 });
 
+describe('segmentParagraph: inline bold', () => {
+  it('renders **text** as a bold piece instead of leaking the asterisks', () => {
+    expect(segmentParagraph('**四、查询过程**', [])).toStrictEqual([
+      { kind: 'text', text: '四、查询过程', bold: true },
+    ]);
+  });
+
+  it('keeps the surrounding prose as plain text, in order', () => {
+    const pieces = segmentParagraph('先看 **核心思想**，再看细节。', []);
+    expect(pieces).toStrictEqual([
+      { kind: 'text', text: '先看 ' },
+      { kind: 'text', text: '核心思想', bold: true },
+      { kind: 'text', text: '，再看细节。' },
+    ]);
+  });
+
+  it('leaves a single asterisk as literal text', () => {
+    expect(segmentParagraph('乘法写作 a * b。', [])).toStrictEqual([
+      { kind: 'text', text: '乘法写作 a * b。' },
+    ]);
+  });
+
+  it('pairs two ** runs the way markdown reads them', () => {
+    expect(segmentParagraph('a ** b ** c', [])).toStrictEqual([
+      { kind: 'text', text: 'a ' },
+      { kind: 'text', text: ' b ', bold: true },
+      { kind: 'text', text: ' c' },
+    ]);
+  });
+
+  it('never bolds across a line break', () => {
+    const pieces = segmentParagraph('**开头\n结尾**', []);
+    expect(pieces).toStrictEqual([{ kind: 'text', text: '**开头\n结尾**' }]);
+  });
+
+  it('keeps citations and math working inside and around bold runs', () => {
+    const pieces = segmentParagraph('**结论 [1] 正确**，且 $R(u)$ 不受影响。', [C1]);
+    expect(pieces.some((piece) => piece.kind === 'citation')).toBe(true);
+    expect(pieces.some((piece) => piece.kind === 'math')).toBe(true);
+    // flatten 只拼字面文本：加粗是渲染属性，星号不再出现在内容里。
+    expect(flatten(pieces)).toBe('结论 [1] 正确，且 $R(u)$ 不受影响。');
+    const bold = pieces.filter(
+      (piece) => piece.kind === 'text' && (piece as { bold?: boolean }).bold === true,
+    );
+    expect(bold).toHaveLength(2);
+    expect(bold[0]).toMatchObject({ text: '结论 ', bold: true });
+  });
+});
+
 describe('segmentAnswer', () => {
   it('splits into paragraphs on newlines and drops blank lines', () => {
     const paragraphs = segmentAnswer('第一段。\n\n第二段。\n\n\n第三段。', []);

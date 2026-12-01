@@ -13,6 +13,7 @@ import {
   readDensity,
   readScrollEdge,
   readUiFont,
+  stepUiFont,
 } from './appearancePrefs';
 
 describe('appearance preferences', () => {
@@ -63,5 +64,16 @@ describe('appearance preferences', () => {
     delete document.documentElement.dataset.density;
     delete document.documentElement.dataset.uiFont;
     delete document.documentElement.dataset.scrollEdge;
+  });
+
+  it('steps the UI font along the ladder and clamps at both ends', () => {
+    // 原生 Cmd+= / - / 0 的步进：爬升、回落，端点处不再变化，0 直接复位。
+    expect(stepUiFont('default', 'in')).toBe('large');
+    expect(stepUiFont('large', 'in')).toBe('larger');
+    expect(stepUiFont('larger', 'in')).toBe('larger');
+    expect(stepUiFont('larger', 'out')).toBe('large');
+    expect(stepUiFont('large', 'out')).toBe('default');
+    expect(stepUiFont('default', 'out')).toBe('default');
+    expect(stepUiFont('larger', 'fit')).toBe('default');
   });
 });

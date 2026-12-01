@@ -1,12 +1,14 @@
 import {
   Bookmark as BookmarkIcon,
   BookmarkPlus,
+  BookMarked,
   Check,
   ChevronRight,
   CircleCheck,
   FileText,
   Sparkles,
   Download,
+  Link2,
   Pencil,
   StickyNote,
   Trash2,
@@ -14,6 +16,11 @@ import {
   X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import {
+  CITED_WORK_ROLE_LABEL,
+  type CitedWorkItem,
+  type PaperCitedWorksBrief,
+} from '../../domain/papers';
 import type { PaperSummary } from '../../domain/papers';
 import { defaultBookmarkLabel, sortBookmarks, type Bookmark } from '../../domain/bookmark';
 import { ANNOTATION_KIND_LABEL, type Annotation } from '../../domain/annotation';
@@ -24,6 +31,8 @@ import {
   type GlossaryEdit,
   type GlossaryEntry,
 } from '../../domain/glossary';
+import type { CitedWorkCandidate } from './citedWorks';
+import type { CitedWorksProgress } from './useCitedWorks';
 import {
   activeOutlineId,
   countOutlineEntries,
@@ -38,6 +47,10 @@ interface OutlineMarks {
 }
 
 const NO_MARKS: OutlineMarks = { bookmarks: [], notes: [] };
+
+/** 候选勾选态默认勾选前 6 篇；上限 10 篇。 */
+const CITED_DEFAULT_SELECTED = 6;
+const CITED_MAX_SELECTED = 10;
 
 interface OutlinePanelProps {
   outline: PdfOutlineState;
@@ -82,6 +95,24 @@ interface OutlinePanelProps {
   onEditGlossaryTerm?: (id: string, edit: GlossaryEdit) => void;
   onRemoveGlossaryTerm?: (id: string) => void;
   onExportNotes?: () => void;
+  /** 已生成的核心引用定向精要。 */
+  citedWorks?: PaperCitedWorksBrief;
+  /** 精要生成自另一份 PDF 文件：保留展示，但提示重新生成。 */
+  citedWorksStale?: boolean;
+  /** 本地识别出的候选（「识别核心引用」之后进入勾选态）。 */
+  citedWorksCandidates?: readonly CitedWorkCandidate[];
+  /** 生成进度：拉取摘要 → 生成定向精要。 */
+  citedWorksProgress?: CitedWorksProgress | null;
+  /** 在线服务时，确认行会说明可能产生费用。 */
+  citedWorksOnline?: boolean;
+  /** 本地识别核心引用（零网络、零 Token）。 */
+  onIdentifyCitedWorks?: () => void;
+  /** 生成勾选文献的定向精要（一次批量请求）。 */
+  onGenerateCitedWorks?: (refKeys: readonly string[]) => void;
+  onCancelCitedWorks?: () => void;
+  onClearCitedWorks?: () => void;
+  /** 论文属于某个项目时提供：把被引文献作为关联论文加入当前项目。 */
+  onAddCitedWork?: (item: CitedWorkItem) => void;
 }
 
 /**
@@ -128,6 +159,16 @@ export function OutlinePanel({
   onEditGlossaryTerm,
   onRemoveGlossaryTerm,
   onExportNotes,
+  citedWorks,
+  citedWorksStale = false,
+  citedWorksCandidates,
+  citedWorksProgress = null,
+  citedWorksOnline = false,
+  onIdentifyCitedWorks,
+  onGenerateCitedWorks,
+  onCancelCitedWorks,
+  onClearCitedWorks,
+  onAddCitedWork,
 }: OutlinePanelProps) {
   const [expanded, setExpanded] = useState<ReadonlySet<string> | null>(null);
   const activeId = useMemo(
@@ -223,6 +264,21 @@ export function OutlinePanel({
         )}
         {outline.status === 'loading' && <p className="outline-note">正在读取目录…</p>}
         {outline.status === 'error' && <p className="outline-note">目录读取失败。</p>}
+        {onIdentifyCitedWorks !== undefined && (
+          <CitedWorksSection
+            brief={citedWorks}
+            stale={citedWorksStale}
+            candidates={citedWorksCandidates}
+            progress={citedWorksProgress}
+            online={citedWorksOnline}
+            onIdentify={onIdentifyCitedWorks}
+            onGenerate={onGenerateCitedWorks}
+            onCancel={onCancelCitedWorks}
+            onClear={onClearCitedWorks}
+            onAddToProject={onAddCitedWork}
+            onJump={onJump}
+          />
+        )}
         {hasMarks && (
           <div className="outline-loose">
             {showTree && <p className="outline-loose-title">未归入章节</p>}
@@ -372,7 +428,7 @@ function SummarySection({
           <p className="outline-note">
             将发送{scopeText}。{costText}
           </p>
-          <div className="outline-mark-actions">
+          <div className="outline-section-actions">
             <button
               type="button"
               className="btn btn-primary"
@@ -396,7 +452,7 @@ function SummarySection({
           </div>
         </div>
       ) : summary !== undefined ? (
-        <div className="outline-mark-actions outline-summary-actions">
+        <div className="outline-section-actions outline-summary-actions">
           <button
             type="button"
             className="btn btn-quiet"
@@ -421,6 +477,288 @@ function SummarySection({
         </p>
       )}
       {busy && summary === undefined && <p className="outline-note">正在生成，稍候…</p>}
+    </section>
+  );
+}
+
+/**
+ * 核心引用定向精要：识别候选（本地零 Token）→ 勾选 → 一次批量生成。
+ *
+ * 三种状态：未生成（单行入口）、候选勾选（本地识别的结果，读者挑要精读的文献）、
+ * 已生成（每篇一张紧凑中性卡片）。生成是两步确认——勾选即确认范围，点「生成精要」
+ * 才开始拉摘要与调用模型；识别本身是纯本地的，不发任何请求。
+ */
+function CitedWorksSection({
+  brief,
+  stale,
+  candidates,
+  progress,
+  online,
+  onIdentify,
+  onGenerate,
+  onCancel,
+  onClear,
+  onAddToProject,
+  onJump,
+}: {
+  brief: PaperCitedWorksBrief | undefined;
+  stale: boolean;
+  candidates: readonly CitedWorkCandidate[] | undefined;
+  progress: CitedWorksProgress | null;
+  online: boolean;
+  onIdentify?: () => void;
+  onGenerate?: (refKeys: readonly string[]) => void;
+  onCancel?: () => void;
+  onClear?: () => void;
+  onAddToProject?: (item: CitedWorkItem) => void;
+  onJump: (page: number) => void;
+}) {
+  const [selected, setSelected] = useState<ReadonlySet<string> | null>(null);
+  const [expanded, setExpanded] = useState(true);
+  const running = progress?.phase === 'fetching' || progress?.phase === 'summarizing';
+
+  const defaultKeys = (candidates ?? [])
+    .slice(0, CITED_DEFAULT_SELECTED)
+    .map((candidate) => candidate.ref.refKey);
+  const effective = selected ?? new Set(defaultKeys);
+
+  const toggle = (refKey: string): void => {
+    const base = selected ?? new Set(defaultKeys);
+    const next = new Set(base);
+    if (next.has(refKey)) next.delete(refKey);
+    else {
+      if (next.size >= CITED_MAX_SELECTED) return;
+      next.add(refKey);
+    }
+    setSelected(next);
+  };
+
+  const head = (
+    <div className="outline-summary-head">
+      <p className="outline-loose-title">
+        <BookMarked size={12} aria-hidden="true" /> 核心引用
+        {brief !== undefined && (
+          <button
+            type="button"
+            className="icon-btn outline-cited-fold"
+            aria-label={expanded ? '收起核心引用' : '展开核心引用'}
+            aria-expanded={expanded}
+            onClick={() => {
+              setExpanded(!expanded);
+            }}
+          >
+            <ChevronRight
+              size={12}
+              aria-hidden="true"
+              style={expanded ? { transform: 'rotate(90deg)' } : undefined}
+            />
+          </button>
+        )}
+      </p>
+      {brief !== undefined ? (
+        <span className="outline-section-actions">
+          <button
+            type="button"
+            className="btn btn-quiet"
+            disabled={running}
+            onClick={() => {
+              setSelected(null);
+              onIdentify?.();
+            }}
+          >
+            重新识别
+          </button>
+          {onClear !== undefined && (
+            <button type="button" className="btn btn-quiet" onClick={onClear}>
+              清除
+            </button>
+          )}
+        </span>
+      ) : (candidates === undefined || candidates.length === 0) &&
+        onIdentify !== undefined &&
+        !running ? (
+        <button
+          type="button"
+          className="btn btn-quiet"
+          onClick={() => {
+            setSelected(null);
+            onIdentify();
+          }}
+        >
+          识别核心引用
+        </button>
+      ) : null}
+    </div>
+  );
+
+  // 已生成：紧凑中性卡片列表。
+  if (brief !== undefined) {
+    return (
+      <section className="outline-cited" aria-label="核心引用">
+        {head}
+        {stale && (
+          <p className="outline-summary-stale" role="status">
+            这份精要生成自另一个 PDF 版本，PDF 已更换，建议重新生成。
+          </p>
+        )}
+        {expanded && (
+          <ul className="outline-cited-list">
+            {brief.items.map((item) => (
+              <li key={item.refKey} className="outline-cited-item">
+                <div className="outline-cited-item-head">
+                  <span className="outline-cited-role">{CITED_WORK_ROLE_LABEL[item.role]}</span>
+                  <span className="outline-cited-item-title" title={item.title}>
+                    {item.refKey} {item.title}
+                    {item.year !== undefined && ` (${String(item.year)})`}
+                  </span>
+                  {item.sourceBasis === 'context-only' && (
+                    <span className="outline-cited-basis">仅依本文语境</span>
+                  )}
+                </div>
+                <p className="outline-cited-line">
+                  <span className="outline-cited-label">机制</span>
+                  {item.relevantMechanism}
+                </p>
+                <p className="outline-cited-line">
+                  <span className="outline-cited-label">差异</span>
+                  {item.differenceFromCurrent}
+                </p>
+                <div className="outline-cited-item-actions">
+                  <span className="outline-cited-pages">
+                    {item.citedPages.slice(0, 6).map((page) => (
+                      <button
+                        key={page}
+                        type="button"
+                        className="outline-cited-page"
+                        title={`跳到第 ${String(page)} 页的引用处`}
+                        onClick={() => {
+                          onJump(page);
+                        }}
+                      >
+                        p.{String(page)}
+                      </button>
+                    ))}
+                  </span>
+                  {onAddToProject !== undefined && (
+                    <button
+                      type="button"
+                      className="btn btn-quiet"
+                      onClick={() => {
+                        onAddToProject(item);
+                      }}
+                    >
+                      <Link2 size={12} aria-hidden="true" /> 加入关联论文
+                    </button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {progress?.phase === 'error' && progress.notice !== null && (
+          <p className="outline-note" role="status">
+            {progress.notice}
+          </p>
+        )}
+      </section>
+    );
+  }
+
+  // 候选勾选态：识别出的本地候选，读者挑要补的文献。
+  if (candidates !== undefined && candidates.length > 0) {
+    const costText = online
+      ? '生成将调用在线模型，可能产生费用。'
+      : '当前是本地模拟，不产生任何费用。';
+    const progressText =
+      progress?.phase === 'fetching'
+        ? `正在获取摘要 ${String(progress.done)}/${String(progress.total)}…`
+        : progress?.phase === 'summarizing'
+          ? '正在生成定向精要…'
+          : null;
+    const candidateKeys = new Set(candidates.map((candidate) => candidate.ref.refKey));
+    const picked = [...effective].filter((key) => candidateKeys.has(key));
+    return (
+      <section className="outline-cited" aria-label="核心引用">
+        {head}
+        <p className="outline-note">
+          本地识别出 {String(candidates.length)} 条候选（按引用次数排序）。请勾选要补全的文献， 上限{' '}
+          {String(CITED_MAX_SELECTED)} 篇。
+        </p>
+        <ul className="outline-cited-candidates">
+          {candidates.map((candidate) => {
+            const key = candidate.ref.refKey;
+            const pages = candidate.citedPages.slice(0, 4).map(String).join(', ');
+            return (
+              <li key={key} className="outline-cited-candidate">
+                <label className="outline-cited-check">
+                  <input
+                    type="checkbox"
+                    checked={effective.has(key)}
+                    disabled={running}
+                    onChange={() => {
+                      toggle(key);
+                    }}
+                  />
+                  <span className="outline-cited-candidate-title" title={candidate.ref.title}>
+                    {key} {candidate.ref.title}
+                  </span>
+                </label>
+                <span className="outline-cited-candidate-meta">
+                  引用 {String(candidate.mentionCount)} 次{pages !== '' && ` · p.${pages}`}
+                  {candidate.citedPages.length > 4 && ' …'}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+        {progressText !== null && (
+          <p className="outline-note" role="status">
+            {progressText}
+          </p>
+        )}
+        {progress?.phase === 'error' && progress.notice !== null && (
+          <p className="outline-note" role="status">
+            {progress.notice}
+          </p>
+        )}
+        <div className="outline-section-actions outline-cited-confirm">
+          {onGenerate !== undefined && !running && (
+            <>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={picked.length === 0}
+                onClick={() => {
+                  onGenerate(picked);
+                }}
+              >
+                生成精要（已选 {String(picked.length)} 篇）
+              </button>
+              <button type="button" className="btn btn-quiet" onClick={onCancel}>
+                取消
+              </button>
+            </>
+          )}
+          {running && onCancel !== undefined && (
+            <button type="button" className="btn btn-quiet" onClick={onCancel}>
+              取消
+            </button>
+          )}
+        </div>
+        {onGenerate !== undefined && !running && <p className="outline-note">{costText}</p>}
+      </section>
+    );
+  }
+
+  // 未生成：单行紧凑入口。
+  return (
+    <section className="outline-cited" aria-label="核心引用">
+      {head}
+      {progress?.phase === 'error' && progress.notice !== null && (
+        <p className="outline-note" role="status">
+          {progress.notice}
+        </p>
+      )}
     </section>
   );
 }

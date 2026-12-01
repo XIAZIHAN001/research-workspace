@@ -132,11 +132,8 @@ export function KnowledgeView({
           : null;
 
   return (
-    <section className="knowledge" aria-labelledby="knowledge-heading">
+    <section className="knowledge" aria-label="知识">
       <div className="knowledge-head">
-        <h2 id="knowledge-heading" className="section-title">
-          知识
-        </h2>
         <div className="knowledge-modes" role="group" aria-label="呈现方式">
           <button
             type="button"

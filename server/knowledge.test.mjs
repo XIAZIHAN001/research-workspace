@@ -185,7 +185,8 @@ describe('buildKnowledgeMessages', () => {
     expect(normalized.ok).toBe(true);
     if (!normalized.ok) return;
     const { system, messages } = buildKnowledgeMessages(normalized.value);
-    expect(system).toBe(KNOWLEDGE_SYSTEM);
+    // The preference intro prepends two lines; the protocol body stays byte-stable.
+    expect(system.endsWith(KNOWLEDGE_SYSTEM)).toBe(true);
     expect(system).not.toContain('KZG commitment relies');
     expect(messages[0].content).toContain('[/paper_text]');
     expect((messages[0].content.match(/<\/paper_text>/g) ?? []).length).toBe(1);

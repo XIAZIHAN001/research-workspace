@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { AiSettingsPanel } from './AiSettingsPanel';
@@ -117,7 +117,7 @@ describe('AiSettingsPanel model controls', () => {
 
     const effort = screen.getByRole('combobox', { name: '思考强度' });
     await user.click(effort);
-    await user.click(screen.getByRole('option', { name: '高' }));
+    await user.click(screen.getByRole('option', { name: /^high$/ }));
     await user.click(screen.getByRole('button', { name: '保存并重启服务' }));
 
     await waitFor(() => {
@@ -190,6 +190,69 @@ describe('AiSettingsPanel model controls', () => {
       { timeout: 5000 },
     );
     expect(model).toHaveValue('my-gateway/model-1');
+  });
+});
+
+describe('AiSettingsPanel reply preferences', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  async function findDetailGroup() {
+    const group = await screen.findByRole('group', { name: '详细程度' });
+    return group;
+  }
+
+  it('starts at the defaults, switches a level, and persists the choice', async () => {
+    const user = userEvent.setup();
+    render(<AiSettingsPanel />);
+
+    const group = await findDetailGroup();
+    const options = within(group).getAllByRole('button');
+    expect(options.map((option) => option.textContent)).toEqual(['极简', '标准', '深度']);
+    expect(options[1]).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(within(group).getByRole('button', { name: '深度' }));
+    expect(options[2]).toHaveAttribute('aria-pressed', 'true');
+
+    const stored = JSON.parse(window.localStorage.getItem('rw.aiPromptPrefs') ?? '{}');
+    expect(stored.detail).toBe('deep');
+  });
+
+  it('writes every slot and sanitises the domain field as the reader types', async () => {
+    const user = userEvent.setup();
+    render(<AiSettingsPanel />);
+
+    await user.click(
+      within(await screen.findByRole('group', { name: '输出语言' })).getByRole('button', {
+        name: '双语',
+      }),
+    );
+    await user.click(
+      within(screen.getByRole('group', { name: '输出格式' })).getByRole('button', {
+        name: '先结论',
+      }),
+    );
+    await user.click(
+      within(screen.getByRole('group', { name: '讲解风格' })).getByRole('button', { name: '通俗' }),
+    );
+    const domain = screen.getByLabelText('领域视角') as HTMLInputElement;
+    await user.type(domain, '计算机系统<x>');
+    // Angle brackets never reach storage: the field shows the sanitised value.
+    expect(domain).toHaveValue('计算机系统x');
+
+    const stored = JSON.parse(window.localStorage.getItem('rw.aiPromptPrefs') ?? '{}');
+    expect(stored).toStrictEqual({
+      language: 'bilingual',
+      detail: 'standard',
+      format: 'tldr',
+      tone: 'intuitive',
+      domain: '计算机系统x',
+    });
   });
 });
 

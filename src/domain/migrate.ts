@@ -7,7 +7,7 @@ import type { ProjectsState } from './projectsState';
  * The persisted schema this build reads and writes. Version 1 is the Phase 0 payload,
  * which carried no version field at all; every payload without one is treated as v1.
  */
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 12;
 
 export type MigrationFailure =
   /** Not JSON at all. */
@@ -224,6 +224,26 @@ function migrateV9ToV10(payload: Record<string, unknown>): Record<string, unknow
   return { ...payload, version: 10 };
 }
 
+/**
+ * v10 → v11 added an optional `knowledgeBrief` to papers (the whole-document knowledge
+ * background). Like the summary card before it, an optional paper field needs no rewriting —
+ * absent means no brief — so the step only states the version, so an older build refuses the
+ * file instead of silently dropping a brief it cannot represent.
+ */
+function migrateV10ToV11(payload: Record<string, unknown>): Record<string, unknown> | null {
+  if (parseProjectsState(payload) === null) return null;
+  return { ...payload, version: 11 };
+}
+
+/**
+ * v11 → v12 added an optional `citedWorks` brief to papers (the cited-works contextual brief).
+ * Optional paper field, no rewriting — the step only advances the version.
+ */
+function migrateV11ToV12(payload: Record<string, unknown>): Record<string, unknown> | null {
+  if (parseProjectsState(payload) === null) return null;
+  return { ...payload, version: 12 };
+}
+
 const MIGRATIONS: Record<number, MigrationStep> = {
   1: migrateV1ToV2,
   2: migrateV2ToV3,
@@ -234,6 +254,8 @@ const MIGRATIONS: Record<number, MigrationStep> = {
   7: migrateV7ToV8,
   8: migrateV8ToV9,
   9: migrateV9ToV10,
+  10: migrateV10ToV11,
+  11: migrateV11ToV12,
 };
 /** The persisted envelope for a state: the single writer of the on-disk shape. */
 export function serializeProjects(state: ProjectsState): string {

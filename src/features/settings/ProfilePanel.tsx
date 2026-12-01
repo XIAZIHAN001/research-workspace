@@ -29,6 +29,12 @@ function shortcutList(): readonly { keys: string; action: string }[] {
       keys: mac ? `${alt}← / ${alt}→` : 'Alt + ← / →',
       action: '回到上一个 / 下一个阅读位置',
     },
+    {
+      keys: mac ? `${mod} = / ${mod} -` : 'Ctrl / Cmd + = / -',
+      action: '缩放论文；阅读器外调整界面字号',
+    },
+    { keys: `${mod} 0`, action: '适应宽度 / 复位字号' },
+    { keys: `${mod} \\`, action: '显示 / 隐藏侧栏' },
     { keys: '页码框 Enter', action: '跳到输入的页' },
     { keys: '分隔条 ← / →', action: '调整侧栏与面板宽度' },
   ];
@@ -98,7 +104,9 @@ export function ProfilePanel({ name, onName, stats, avatar }: ProfilePanelProps)
         <div className="settings-row">
           <div className="settings-row-text">
             <h3 className="settings-row-title">昵称</h3>
-            <p className="settings-row-hint">显示在侧栏左下角。最多 {PROFILE_NAME_MAX} 个字。</p>
+            <p className="settings-row-hint">
+              仅保存在本机，用于个人标识。最多 {PROFILE_NAME_MAX} 个字。
+            </p>
           </div>
           <label className="settings-field">
             <span className="sr-only">昵称</span>
@@ -123,7 +131,7 @@ export function ProfilePanel({ name, onName, stats, avatar }: ProfilePanelProps)
           <div className="settings-row-text">
             <h3 className="settings-row-title">头像</h3>
             <p className="settings-row-hint">
-              显示在侧栏左下角。支持 PNG、JPEG、WebP 或 SVG，最大 1 MB。
+              仅保存在本机，用于个人标识。支持 PNG、JPEG、WebP 或 SVG，最大 1 MB。
             </p>
           </div>
           <AvatarPicker

@@ -12,12 +12,37 @@
 import type { AiCitation } from './types';
 
 export type InlinePiece =
-  | { kind: 'text'; text: string }
+  | { kind: 'text'; text: string; bold?: boolean }
   | { kind: 'citation'; citation: AiCitation }
   | { kind: 'math'; latex: string; display: boolean };
 
 export interface AnswerParagraph {
   pieces: InlinePiece[];
+}
+
+/**
+ * The model's own emphasis: standard `**text**` inline bold.
+ *
+ * 小标题（`**四、查询过程**`）与关键词强调都走这个通道。只匹配同一行内成对的
+ * `**`——跨行的、落单的星号保持原样；公式在更早一步已经拆出，`$...$` 里的星号
+ * 永远不会被当成加粗。
+ */
+const BOLD = /\*\*([^*\n]+?)\*\*/g;
+
+/** Splits one run of plain prose into bold and regular segments. */
+function splitBold(text: string): { text: string; bold: boolean }[] {
+  if (!text.includes('**')) return [{ text, bold: false }];
+  const parts: { text: string; bold: boolean }[] = [];
+  let cursor = 0;
+  for (const match of text.matchAll(BOLD)) {
+    const at = match.index;
+    if (at === undefined) continue;
+    if (at > cursor) parts.push({ text: text.slice(cursor, at), bold: false });
+    parts.push({ text: match[1] ?? '', bold: true });
+    cursor = at + match[0].length;
+  }
+  if (cursor < text.length) parts.push({ text: text.slice(cursor), bold: false });
+  return parts.filter((part) => part.text !== '');
 }
 
 const MARKER = /\[(\d{1,2})\]/g;
@@ -100,8 +125,8 @@ function splitMath(text: string): { kind: 'text' | 'math'; text: string; display
   return parts;
 }
 
-/** Splits one run of prose into text and verified citations. */
-function citeText(text: string, citations: readonly AiCitation[]): InlinePiece[] {
+/** Splits one run of prose into text and verified citations; `bold` marks an emphasized run. */
+function citeText(text: string, citations: readonly AiCitation[], bold: boolean): InlinePiece[] {
   const byNumber = new Map(citations.map((citation) => [citation.n, citation]));
   const pieces: InlinePiece[] = [];
   let cursor = 0;
@@ -109,11 +134,15 @@ function citeText(text: string, citations: readonly AiCitation[]): InlinePiece[]
     const at = match.index;
     const citation = byNumber.get(Number(match[1]));
     if (citation === undefined) continue;
-    if (at > cursor) pieces.push({ kind: 'text', text: text.slice(cursor, at) });
+    if (at > cursor) {
+      pieces.push({ kind: 'text', text: text.slice(cursor, at), ...(bold ? { bold: true } : {}) });
+    }
     pieces.push({ kind: 'citation', citation });
     cursor = at + match[0].length;
   }
-  if (cursor < text.length) pieces.push({ kind: 'text', text: text.slice(cursor) });
+  if (cursor < text.length) {
+    pieces.push({ kind: 'text', text: text.slice(cursor), ...(bold ? { bold: true } : {}) });
+  }
   return pieces;
 }
 
@@ -125,7 +154,9 @@ export function segmentParagraph(text: string, citations: readonly AiCitation[])
       pieces.push({ kind: 'math', latex: part.text, display: part.display });
       continue;
     }
-    pieces.push(...citeText(part.text, citations));
+    for (const segment of splitBold(part.text)) {
+      pieces.push(...citeText(segment.text, citations, segment.bold));
+    }
   }
   return pieces.filter((piece) => piece.kind !== 'text' || piece.text !== '');
 }

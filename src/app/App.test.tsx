@@ -539,6 +539,23 @@ describe('sidebar', () => {
     expect(sidebar()).not.toHaveAttribute('inert');
   });
 
+  it('toggles from the keyboard, unless the reader is typing', () => {
+    const { container } = setup();
+    expect(container.querySelector('.app')).toHaveAttribute('data-sidebar', 'open');
+
+    fireEvent.keyDown(window, { key: 'b', metaKey: true });
+    expect(container.querySelector('.app')).toHaveAttribute('data-sidebar', 'closed');
+
+    fireEvent.keyDown(window, { key: '\\', ctrlKey: true });
+    expect(container.querySelector('.app')).toHaveAttribute('data-sidebar', 'open');
+
+    const field = document.createElement('input');
+    document.body.append(field);
+    fireEvent.keyDown(field, { key: 'b', metaKey: true });
+    expect(container.querySelector('.app')).toHaveAttribute('data-sidebar', 'open');
+    field.remove();
+  });
+
   it('starts collapsed when the profile was migrated from a closed sidebar', () => {
     window.localStorage.setItem(SIDEBAR_STORAGE_KEY, 'closed');
     const { container } = setup();

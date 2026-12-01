@@ -1,3 +1,5 @@
+import { isDesktopApp } from './aiService';
+
 /**
  * macOS 适配：运行平台判断。
  *
@@ -8,6 +10,15 @@ export function isMacOS(): boolean {
   return navigator.userAgent.includes('Macintosh');
 }
 
+/**
+ * macOS 桌面端：页面头部启用原生窗口拖动区（data-tauri-drag-region）。
+ *
+ * 拖动区只在 Tauri 环境有意义；浏览器里该属性是惰性的。Windows 仍只从自绘窗口条拖动，
+ * 不受此开关影响。
+ */
+export function isMacDesktop(): boolean {
+  return isDesktopApp() && isMacOS();
+}
 /** macOS 显示 ⌘，其余平台显示 Ctrl。 */
 export function modKeyLabel(): string {
   return isMacOS() ? '⌘' : 'Ctrl';
