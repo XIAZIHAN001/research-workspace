@@ -1564,7 +1564,10 @@ fn set_windows_acrylic_theme(
 ) -> bool {
     // Windows 11 的 DWM Acrylic 使用窗口主题。旧版 Windows 则使用显式的颜色。
     // 系统档释放窗口主题覆盖，让 WebView2 继续收到系统主题变更。
-    if window.set_theme((!follows_system).then_some(theme)).is_err() {
+    if window
+        .set_theme((!follows_system).then_some(theme))
+        .is_err()
+    {
         return false;
     }
     let tint = if theme == tauri::Theme::Dark {
