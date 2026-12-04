@@ -205,10 +205,25 @@ async function inspectBackup(page) {
   return dialog;
 }
 async function workspaceState(page) {
-  return page.evaluate(() => ({
-    projects: window.localStorage.getItem('rw.projects'),
-    knowledge: window.localStorage.getItem('rw.knowledge'),
-  }));
+  return page.evaluate(() => {
+    // The projects envelope carries a persistence revision (`rev`) that advances with every
+    // save. It is bookkeeping, not workspace content: strip it so the byte-exact comparisons
+    // below stay about the data itself.
+    const envelopeWithoutRev = (raw) => {
+      if (raw === null) return null;
+      try {
+        const parsed = JSON.parse(raw);
+        delete parsed.rev;
+        return JSON.stringify(parsed);
+      } catch {
+        return raw;
+      }
+    };
+    return {
+      projects: envelopeWithoutRev(window.localStorage.getItem('rw.projects')),
+      knowledge: window.localStorage.getItem('rw.knowledge'),
+    };
+  });
 }
 async function dbRecord(page, database, store, key) {
   return page.evaluate(
