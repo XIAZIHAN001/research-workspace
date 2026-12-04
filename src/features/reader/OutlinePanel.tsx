@@ -420,6 +420,7 @@ function SummarySection({
             className="btn btn-quiet"
             disabled={busy}
             onClick={() => {
+              onPrepare?.();
               setConfirming(true);
             }}
           >

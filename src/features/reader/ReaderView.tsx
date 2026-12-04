@@ -73,7 +73,7 @@ import { AnnotationToolbar } from './AnnotationToolbar';
 import { GlossaryHover } from './GlossaryHover';
 import { HighlightCard } from './HighlightCard';
 import { openExternalLink } from './pdfLinks';
-import { buildAskContext, documentScope, MAX_DOCUMENT_PASSAGES } from '../../services/ai/context';
+import { buildAskContext, documentScope } from '../../services/ai/context';
 import type { PaperSummary } from '../../domain/papers';
 import type { GlossaryEdit, GlossaryEntry } from '../../domain/glossary';
 import { FindBar } from './FindBar';
@@ -126,7 +126,13 @@ import {
 import { briefOutlineMap } from './knowledgeBrief';
 import { useReaderZoomKeys } from './useReaderZoomKeys';
 import { useReadingHistory } from './useReadingHistory';
-import { useAiReading, type AiAskClient, type AiSource, type AiTurn } from './useAiReading';
+import {
+  useAiReading,
+  type AiAskClient,
+  type AiClient,
+  type AiSource,
+  type AiTurn,
+} from './useAiReading';
 import type { PaperModeController } from './usePaperMode';
 
 /** How long the reading column must hold still before a new fit-width scale is computed. */
@@ -188,7 +194,7 @@ interface ReaderViewProps {
   onEditAnnotation: (id: string, edit: AnnotationEdit) => void;
   onDeleteAnnotation: (annotation: Annotation) => void;
   /** Injectable so tests and the browser checks can supply a deterministic assistant. */
-  aiClient?: AiAskClient;
+  aiClient?: AiClient;
   /** The application's resolved theme, which the paper follows until the reader chooses. */
   theme: 'light' | 'dark';
   /**

@@ -50,7 +50,7 @@ describe('OutlinePanel summary card', () => {
       summaryScope: { pagesSent: 12, pagesTotal: 12, truncated: false },
       onPrepareSummary: onPrepare,
     });
-    fireEvent.click(screen.getByRole('button', { name: '生成摘要卡' }));
+    fireEvent.click(screen.getByRole('button', { name: '生成' }));
     expect(onPrepare).toHaveBeenCalledTimes(1);
     expect(onGenerate).not.toHaveBeenCalled();
     expect(screen.getByText(/尚未确认 AI 服务状态/)).toBeTruthy();

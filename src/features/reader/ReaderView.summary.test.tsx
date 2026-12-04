@@ -202,7 +202,7 @@ describe('ReaderView summary card', () => {
     const onSaveSummary = vi.fn();
     renderReader(onSaveSummary);
 
-    fireEvent.click(await screen.findByRole('button', { name: '生成摘要卡' }));
+    fireEvent.click(await screen.findByRole('button', { name: '生成' }));
     expect(fetchAiHealthMock).toHaveBeenCalledTimes(1);
     expect(screen.getByText(/尚未确认 AI 服务状态/)).toBeTruthy();
     expect(screen.queryByText(/不产生任何费用/)).toBeNull();
@@ -237,7 +237,7 @@ describe('ReaderView summary card', () => {
     const onSaveSummary = vi.fn();
     renderReader(onSaveSummary);
 
-    fireEvent.click(await screen.findByRole('button', { name: '生成摘要卡' }));
+    fireEvent.click(await screen.findByRole('button', { name: '生成' }));
     fireEvent.click(screen.getByRole('button', { name: '开始生成' }));
 
     expect(await screen.findByText(/模型没有返回可保存的内容/)).toBeTruthy();
@@ -287,7 +287,7 @@ describe('ReaderView summary card', () => {
     const onSaveSummary = vi.fn();
     const { unmount } = renderReader(onSaveSummary);
 
-    fireEvent.click(await screen.findByRole('button', { name: '生成摘要卡' }));
+    fireEvent.click(await screen.findByRole('button', { name: '生成' }));
     fireEvent.click(screen.getByRole('button', { name: '开始生成' }));
     const signal = askAiMock.mock.calls[0]?.[1]?.signal as AbortSignal | undefined;
     unmount();
@@ -307,7 +307,7 @@ describe('ReaderView summary card', () => {
     const onSaveSummary = vi.fn();
     const { rerender } = renderReader(onSaveSummary);
 
-    fireEvent.click(await screen.findByRole('button', { name: '生成摘要卡' }));
+    fireEvent.click(await screen.findByRole('button', { name: '生成' }));
     fireEvent.click(screen.getByRole('button', { name: '开始生成' }));
     const signal = askAiMock.mock.calls[0]?.[1]?.signal as AbortSignal | undefined;
 
@@ -335,7 +335,7 @@ describe('ReaderView summary card', () => {
     const onSaveSummary = vi.fn();
     renderReader(onSaveSummary);
 
-    fireEvent.click(await screen.findByRole('button', { name: '生成摘要卡' }));
+    fireEvent.click(await screen.findByRole('button', { name: '生成' }));
     const start = screen.getByRole('button', { name: '开始生成' });
     // Two triggers in one batch: the second generation starts before React has painted the
     // first one's busy state, which is exactly the overlap the sequence guard exists for.
@@ -375,13 +375,13 @@ describe('ReaderView summary card', () => {
     const onSaveSummary = vi.fn();
     renderReader(onSaveSummary);
 
-    fireEvent.click(await screen.findByRole('button', { name: '生成摘要卡' }));
+    fireEvent.click(await screen.findByRole('button', { name: '生成' }));
     fireEvent.click(screen.getByRole('button', { name: '开始生成' }));
     expect(await screen.findByText(/生成失败/)).toBeTruthy();
     expect(onSaveSummary).not.toHaveBeenCalled();
 
     // The failed request released the busy state; the card can be asked for again.
-    fireEvent.click(screen.getByRole('button', { name: '生成摘要卡' }));
+    fireEvent.click(screen.getByRole('button', { name: '生成' }));
     fireEvent.click(screen.getByRole('button', { name: '开始生成' }));
     await waitFor(() => {
       expect(onSaveSummary).toHaveBeenCalledTimes(1);
