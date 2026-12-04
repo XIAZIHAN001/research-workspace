@@ -536,12 +536,8 @@ mod platform {
     }
 
     pub fn set(target_name: &str, key: &str) -> Result<(), String> {
-        set_generic_password(target_name, ACCOUNT, key.as_bytes()).map_err(|error| {
-            format!(
-                "写入系统凭据失败（macOS 钥匙串错误 {}）。",
-                error.code()
-            )
-        })
+        set_generic_password(target_name, ACCOUNT, key.as_bytes())
+            .map_err(|error| format!("写入系统凭据失败（macOS 钥匙串错误 {}）。", error.code()))
     }
 
     pub fn delete(target_name: &str) -> Result<(), String> {
