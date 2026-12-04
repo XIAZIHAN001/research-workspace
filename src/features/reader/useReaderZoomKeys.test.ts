@@ -12,19 +12,19 @@ function setup() {
 }
 
 describe('useReaderZoomKeys', () => {
-  it('zooms in and out with the standard keys', () => {
+  it.each(['ctrlKey', 'metaKey'])('zooms in and out with %s', (modifier) => {
     const { onZoom } = setup();
-    fireEvent.keyDown(window, { key: '=', metaKey: true });
-    fireEvent.keyDown(window, { key: '+', ctrlKey: true });
+    fireEvent.keyDown(window, { key: '=', [modifier]: true });
+    fireEvent.keyDown(window, { key: '+', [modifier]: true });
     expect(onZoom.mock.calls).toStrictEqual([['in'], ['in']]);
 
-    fireEvent.keyDown(window, { key: '-', metaKey: true });
+    fireEvent.keyDown(window, { key: '-', [modifier]: true });
     expect(onZoom).toHaveBeenLastCalledWith('out');
   });
 
-  it('toggles fit-width and 100% with zero', () => {
+  it.each(['ctrlKey', 'metaKey'])('toggles fit-width and 100% with %s + 0', (modifier) => {
     const { onToggleFit } = setup();
-    fireEvent.keyDown(window, { key: '0', metaKey: true });
+    fireEvent.keyDown(window, { key: '0', [modifier]: true });
     expect(onToggleFit).toHaveBeenCalledTimes(1);
   });
 

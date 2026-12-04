@@ -1,5 +1,6 @@
 import { Download, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { desktopDragRegion, isWindows } from '../../services/desktop/platform';
 import type { Annotation } from '../../domain/annotation';
 import { conceptsInProject, normalizeConceptName, type Concept } from '../../domain/knowledge';
 import { buildKnowledgeMarkdown } from '../../domain/knowledgeMarkdown';
@@ -133,7 +134,10 @@ export function KnowledgeView({
 
   return (
     <section className="knowledge" aria-label="知识">
-      <div className="knowledge-head">
+      <div
+        className="knowledge-head"
+        data-tauri-drag-region={isWindows() ? desktopDragRegion() : undefined}
+      >
         <div className="knowledge-modes" role="group" aria-label="呈现方式">
           <button
             type="button"

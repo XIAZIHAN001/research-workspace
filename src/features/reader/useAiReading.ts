@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { askAi, fetchAiHealth, type AiClientOptions } from '../../services/ai/client';
 import { buildAskContext, buildHistory, type DocumentPageText } from '../../services/ai/context';
 import type {
@@ -119,6 +119,14 @@ export const DEFAULT_AI_CLIENT: AiClient = { ask: askAi, health: fetchAiHealth }
 
 const DEFAULT_CLIENT = DEFAULT_AI_CLIENT;
 
+/**
+ * The part of the transport a single request needs.
+ *
+ * A host that only asks questions (the summary card) should not have to own a health probe,
+ * so the narrower shape is what the reader accepts; the full client still satisfies it.
+ */
+export type AiAskClient = Pick<AiClient, 'ask'>;
+
 /** Follow-up turns carry this much of the conversation back; the rest is dropped. */
 const HISTORY_TURNS = 6;
 
@@ -129,18 +137,39 @@ function historyOf(turns: readonly AiTurn[]): AiHistoryTurn[] {
   );
 }
 
-export function useAiReading(client: AiClient = DEFAULT_CLIENT) {
+export function useAiReading(client: AiAskClient = DEFAULT_CLIENT) {
   const [session, setSession] = useState<AiSession | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef<AbortController | null>(null);
-  /** The request currently entitled to flip `busy`; a superseded request must not. */
-  const inFlightId = useRef<number | null>(null);
+  /**
+   * Identifies the one request allowed to update the session.
+   *
+   * A cancelled request settles after the reader may already have asked the next question. Its
+   * late completion must not pop the new turn or clear the new request's busy state.
+   */
+  const requestSeq = useRef(0);
+  /** Turns carry the request that created them, so a late outcome lands on its own turn. */
   const nextTurnId = useRef(1);
 
+  useEffect(() => {
+    return () => {
+      requestSeq.current += 1;
+      inFlight.current?.abort();
+      inFlight.current = null;
+    };
+  }, []);
+
   const cancel = useCallback(() => {
-    inFlight.current?.abort();
+    const active = inFlight.current;
+    if (active === null) return;
+    // Invalidate the late completion first, then remove the blank turn this request added.
+    requestSeq.current += 1;
     inFlight.current = null;
-    inFlightId.current = null;
+    active.abort();
+    setSession((current) => {
+      if (current === null) return null;
+      return { ...current, turns: current.turns.slice(0, -1) };
+    });
     setBusy(false);
   }, []);
 
@@ -168,6 +197,7 @@ export function useAiReading(client: AiClient = DEFAULT_CLIENT) {
 
       const turnId = nextTurnId.current;
       nextTurnId.current += 1;
+      const sequence = ++requestSeq.current;
       const blank: AiTurn = { id: turnId, mode, question, request, answer: null, failure: null };
       setSession({ source, turns: [...previous, blank] });
       setBusy(true);
@@ -177,10 +207,13 @@ export function useAiReading(client: AiClient = DEFAULT_CLIENT) {
       inFlight.current?.abort();
       const controller = new AbortController();
       inFlight.current = controller;
-      inFlightId.current = turnId;
 
       const options: AiClientOptions = { signal: controller.signal };
       const outcome = await client.ask(request, options);
+      // The one request still entitled to touch the session and the busy flag: the newest one,
+      // not superseded by a follow-up question and not invalidated by an explicit cancel.
+      const isCurrent = requestSeq.current === sequence && inFlight.current === controller;
+
       if (
         controller.signal.aborted &&
         outcome.ok === false &&
@@ -193,27 +226,23 @@ export function useAiReading(client: AiClient = DEFAULT_CLIENT) {
             ? null
             : { ...current, turns: current.turns.filter((turn) => turn.id !== turnId) },
         );
-        if (inFlightId.current === turnId) {
-          inFlightId.current = null;
-          inFlight.current = null;
-          setBusy(false);
-        }
-        return;
+      } else {
+        // A stale success or failure — superseded before it could finish — must not land
+        // anywhere: writing it would overwrite the question that replaced this one.
+        if (!isCurrent) return;
+        setSession((current) => {
+          if (current === null) return null;
+          const turns = [...current.turns];
+          const index = turns.findIndex((turn) => turn.id === turnId);
+          const turn = turns[index];
+          if (index === -1 || turn === undefined) return current;
+          turns[index] = outcome.ok
+            ? { ...turn, answer: outcome.answer }
+            : { ...turn, failure: outcome.failure };
+          return { ...current, turns };
+        });
       }
-
-      setSession((current) => {
-        if (current === null) return null;
-        const turns = [...current.turns];
-        const index = turns.findIndex((turn) => turn.id === turnId);
-        const turn = turns[index];
-        if (index === -1 || turn === undefined) return current;
-        turns[index] = outcome.ok
-          ? { ...turn, answer: outcome.answer }
-          : { ...turn, failure: outcome.failure };
-        return { ...current, turns };
-      });
-      if (inFlightId.current === turnId) {
-        inFlightId.current = null;
+      if (isCurrent) {
         inFlight.current = null;
         setBusy(false);
       }

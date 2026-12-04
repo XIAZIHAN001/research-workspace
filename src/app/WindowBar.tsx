@@ -13,9 +13,8 @@ interface WindowBarProps {
  * The window's own title bar.
  *
  * The native one is switched off in Rust (`decorations(false)`), so this strip supplies what it
- * used to: a place to drag the window from, and minimise / maximise / close. Dragging is done by
- * `data-tauri-drag-region` rather than by listening for pointer events, which is what also keeps
- * double-click-to-maximise and the Windows snap gestures working.
+ * used to: a place to drag the window from, and minimise / maximise / close. Tauri handles both
+ * dragging and double-click-to-maximise for the same drag target on Windows and Linux.
  *
  * macOS 适配：macOS 上 Rust 端改为系统原生 Overlay 标题栏，红黄绿由系统绘制。页面只保留
  * 一条拖动条，并在左侧留出红绿灯的位置；进入系统全屏时红绿灯隐藏，拖动条随之收起。
@@ -77,6 +76,8 @@ export function WindowBar({ sidebarOpen = true, onOpenSidebar }: WindowBarProps 
         type="button"
         className="window-bar__expand"
         aria-label="展开侧栏"
+        aria-controls="sidebar"
+        aria-expanded="false"
         title="展开侧栏"
         onClick={onOpenSidebar}
       >

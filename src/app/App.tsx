@@ -1,5 +1,13 @@
 import { PanelLeftOpen } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import type { CSSProperties } from 'react';
 import { CreateProjectDialog } from '../features/projects/CreateProjectDialog';
 import { ProjectView } from '../features/projects/ProjectView';
@@ -61,7 +69,8 @@ import { shortcutBlocked, togglesSidebar, readerZoomShortcut } from './shortcuts
 import { stepUiFont } from '../features/theme/appearancePrefs';
 import { WindowBar } from './WindowBar';
 import { isDesktopApp } from '../services/desktop/aiService';
-import { isMacOS } from '../services/desktop/platform';
+import { isMacOS, isWindows } from '../services/desktop/platform';
+import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 
@@ -101,6 +110,9 @@ const READING_SAVE_DELAY = 800;
  * but it never shows the payload itself or any internal detail.
  */
 function loadIssueNotice(issue: LoadIssue): string {
+  if (issue.readFailed === true) {
+    return '无法读取本机项目存储，已暂停保存，以免覆盖尚未读取的数据。未创建恢复副本。请检查存储权限后重新载入，不要清理浏览器数据。';
+  }
   const reason: Record<LoadIssue['kind'], string> = {
     unreadable: '本地保存的项目数据已损坏，无法读取。',
     invalid: '本地保存的项目数据格式不正确，无法读取。',
@@ -108,9 +120,11 @@ function loadIssueNotice(issue: LoadIssue): string {
     'migration-failed': '本地保存的项目数据升级失败，已停止使用它。',
   };
   const kept =
-    issue.kind === 'unsupported-version' || issue.kind === 'migration-failed'
-      ? `原始数据已完整备份在本机（${PROJECTS_BACKUP_KEY}），没有被覆盖或删除。`
-      : `原始数据仍保留在本机（隔离副本 ${PROJECTS_CORRUPT_KEY}），没有被删除。`;
+    issue.recoveryCopy !== 'saved'
+      ? '未能建立安全恢复副本，已暂停保存。原始数据没有被覆盖或删除。'
+      : issue.kind === 'unsupported-version' || issue.kind === 'migration-failed'
+        ? `原始数据已完整备份在本机（${PROJECTS_BACKUP_KEY}），没有被覆盖或删除。`
+        : `原始数据仍保留在本机（隔离副本 ${PROJECTS_CORRUPT_KEY}），没有被删除。`;
   return `${reason[issue.kind]}${kept}在确认数据恢复之前，请不要清理浏览器数据。`;
 }
 
@@ -140,6 +154,9 @@ export function App({
   const sidebar = useSidebar();
   const toggleSidebar = sidebar.toggle;
   const desktop = isDesktopApp();
+  const macos = desktop && isMacOS();
+  const windows = desktop && isWindows();
+  const platform = macos ? 'macos' : windows ? 'windows' : undefined;
   // The paper preference is owned here so the reader's toolbar and Settings › 阅读偏好 are
   // one state, not two that can drift apart while both are mounted.
   const paperMode = usePaperMode(theme.resolved);
@@ -194,15 +211,36 @@ export function App({
    * leaves the record untouched.
    */
   const titleRepairs = useRef(new Set<string>());
-  // macOS 适配：给根元素打平台标记。样式据此给原生红黄绿留出位置，并收起
-  // Windows 风格的自绘窗口按钮。浏览器里不渲染窗口条，因此不需要标记。
-  useEffect(() => {
-    if (!isDesktopApp() || !isMacOS()) return;
-    document.documentElement.dataset.platform = 'macos';
+  useLayoutEffect(() => {
+    if (platform === undefined) return;
+    const root = document.documentElement;
+    root.dataset.platform = platform;
     return () => {
-      delete document.documentElement.dataset.platform;
+      delete root.dataset.platform;
+      delete root.dataset.acrylic;
     };
-  }, []);
+  }, [platform]);
+
+  // 只有原生 Acrylic 成功启用后，窗口顶栏才允许透出系统材质。
+  useEffect(() => {
+    if (!windows) return;
+    let disposed = false;
+    const syncSurface = (enabled: boolean) => {
+      if (disposed) return;
+      const root = document.documentElement;
+      if (enabled) root.dataset.acrylic = 'true';
+      else delete root.dataset.acrylic;
+    };
+    void invoke<boolean>('set_windows_acrylic_theme', {
+      theme: theme.resolved,
+      followsSystem: theme.pref === 'system',
+    }).then(syncSurface, () => {
+      syncSurface(false);
+    });
+    return () => {
+      disposed = true;
+    };
+  }, [windows, theme.resolved, theme.pref]);
 
   // macOS 适配：让原生窗口外观跟随应用主题（连续深浅档位只映射到 light / dark）。
   // 红黄绿、系统菜单与原生文件选择器因此不会在浅色界面里保持深色。
@@ -210,18 +248,18 @@ export function App({
   // 「跟随系统」写入 null（释放覆盖）而不是 resolved——见 theme.ts 的 nativeThemeFor：
   // WebView 的 prefers-color-scheme 反映窗口外观，覆盖过之后跟随系统就读不到真实系统了。
   useEffect(() => {
-    if (!desktop || !isMacOS()) return;
+    if (!macos) return;
     void getCurrentWindow()
       .setTheme(nativeThemeFor(theme.pref, theme.resolved))
       .catch(() => {
         /* 窗口外观设置失败不影响页面主题。 */
       });
-  }, [desktop, theme.pref, theme.resolved]);
+  }, [desktop, macos, theme.pref, theme.resolved]);
 
   // macOS 适配：全屏时不再需要红绿灯安全区，侧栏顶部恢复普通行高。
   const [fullscreen, setFullscreen] = useState(false);
   useEffect(() => {
-    if (!desktop || !isMacOS()) return;
+    if (!macos) return;
     const appWindow = getCurrentWindow();
     let mounted = true;
     const sync = (): void => {
@@ -237,7 +275,7 @@ export function App({
         unlisten();
       });
     };
-  }, [desktop]);
+  }, [macos]);
 
   // macOS 适配：全屏时页面标题栏收起，侧栏开关由系统菜单栏的“显示/隐藏侧栏”触发。
   useEffect(() => {
@@ -349,7 +387,10 @@ export function App({
   const reviewDue = useMemo(() => {
     let count = 0;
     for (const conceptId of confirmedIds) {
-      const card = reviewSnapshot.state.cards[conceptId];
+      // Own property only: `cards.constructor` would be an inherited function, not a card.
+      const card = Object.hasOwn(reviewSnapshot.state.cards, conceptId)
+        ? reviewSnapshot.state.cards[conceptId]
+        : undefined;
       if (card === undefined || isDue(card, now)) count += 1;
     }
     return count;
@@ -627,7 +668,7 @@ export function App({
       )}
 
       <main className="main">
-        {desktop && isMacOS() && !sidebar.open && view !== 'reader' && (
+        {macos && !sidebar.open && view !== 'reader' && (
           <div
             className="main-drag-strip"
             data-fullscreen={fullscreen ? 'true' : 'false'}
@@ -677,6 +718,12 @@ export function App({
           </p>
         )}
 
+        {!reviewSnapshot.persisted && (
+          <p className="banner" role="status">
+            复习进度没有保存到本机，关闭窗口后可能丢失。
+          </p>
+        )}
+
         {notice !== null && (
           <p className="banner banner-notice" role="status">
             {notice}
@@ -702,7 +749,7 @@ export function App({
               layoutPreset={layout.preset}
               paperMode={paperMode}
               focus={readingFocus}
-              macos={desktop && isMacOS()}
+              macos={macos}
               sidebarOpen={sidebar.open}
               onOpenSidebar={() => {
                 sidebar.setOpen(true);
@@ -1126,17 +1173,17 @@ export function App({
           setBibtexOpen(false);
         }}
         onImport={(inputs) => {
-          // addPaper decides per entry: create, reuse the record its identifiers name, or
-          // refuse a conflict. The notice counts what ended up in place, without claiming
-          // every one of them was created by this import.
-          let conflicts = 0;
-          for (const input of inputs) {
-            const outcome = actions.addPaper(input);
-            if (outcome.status === 'conflict') conflicts += 1;
-          }
+          // One dispatch for the whole bibliography: each entry is created, matched to an
+          // existing paper, or refused without re-serializing the workspace per row.
+          const outcomes = actions.addPapers(inputs);
+          const added = outcomes.filter((outcome) => outcome.status === 'added').length;
+          const conflicts = outcomes.filter((outcome) => outcome.status === 'conflict').length;
+          const invalid = outcomes.filter((outcome) => outcome.status === 'invalid').length;
           setNotice(
-            `BibTeX 导入完成：${String(inputs.length - conflicts)} 篇已就位` +
-              (conflicts > 0 ? `，${String(conflicts)} 篇因标识符冲突未导入。` : '。'),
+            `BibTeX 导入完成：${String(added)} 篇已就位` +
+              (conflicts > 0 ? `，${String(conflicts)} 篇因标识符冲突未导入` : '') +
+              (invalid > 0 ? `，${String(invalid)} 篇缺少可用标题` : '') +
+              '。',
           );
         }}
       />
@@ -1207,7 +1254,9 @@ export function App({
         onChangeLayoutPreset={(preset) => {
           layout.setPreset(preset);
           // The preset names the startup layout; choosing one arranges the live one too.
-          sidebar.setOpen(preset !== 'focus');
+          // Below the narrow breakpoint the sidebar is a drawer, and opening it behind the
+          // Settings dialog would leave the reader greeting an overlay on close.
+          if (!sidebar.narrow) sidebar.setOpen(preset !== 'focus');
         }}
         sidebarWidth={sidebar.width}
         onSidebarWidth={sidebar.setWidth}
@@ -1231,7 +1280,7 @@ export function App({
   // macOS 不再渲染独立窗口条：红黄绿落在侧栏顶部，侧栏收起时由主内容的拖动带顶替。
   return (
     <div className="desktop-frame">
-      {!isMacOS() && (
+      {!macos && (
         <WindowBar
           sidebarOpen={sidebar.open}
           onOpenSidebar={() => {

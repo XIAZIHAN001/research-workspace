@@ -4,7 +4,7 @@ import type { useAvatar } from '../home/useAvatar';
 import { clearRecoveryCopies } from '../../services/recoveryCleanup';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { formatBytes } from '../../ui/format';
-import { altKeyLabel, isMacOS, modKeyLabel } from '../../services/desktop/platform';
+import { formatShortcut } from '../../services/desktop/platform';
 import { PROFILE_NAME_MAX } from './useProfileName';
 
 interface ProfilePanelProps {
@@ -15,26 +15,23 @@ interface ProfilePanelProps {
   avatar: ReturnType<typeof useAvatar>;
 }
 
-// macOS 适配：快捷键说明按平台显示 ⌘ / ⌥；其余平台的文案与原来逐字一致。
 function shortcutList(): readonly { keys: string; action: string }[] {
-  const mac = isMacOS();
-  const mod = modKeyLabel();
-  const alt = altKeyLabel();
+  const mod = (key: string) => formatShortcut(key, { macSpace: true });
   return [
-    { keys: mac ? `${mod} K` : 'Ctrl / Cmd + K', action: '全局检索' },
-    { keys: mac ? `${mod} F` : 'Ctrl / Cmd + F', action: '在论文内查找' },
+    { keys: mod('K'), action: '全局检索' },
+    { keys: mod('F'), action: '在论文内查找' },
     { keys: 'Enter / Shift + Enter', action: '下一个 / 上一个查找结果' },
     { keys: 'Esc', action: '关闭查找或对话框' },
     {
-      keys: mac ? `${alt}← / ${alt}→` : 'Alt + ← / →',
+      keys: `${formatShortcut('←', { alt: true })} / ${formatShortcut('→', { alt: true })}`,
       action: '回到上一个 / 下一个阅读位置',
     },
     {
-      keys: mac ? `${mod} = / ${mod} -` : 'Ctrl / Cmd + = / -',
+      keys: `${mod('=')} / ${mod('-')}`,
       action: '缩放论文；阅读器外调整界面字号',
     },
-    { keys: `${mod} 0`, action: '适应宽度 / 复位字号' },
-    { keys: `${mod} \\`, action: '显示 / 隐藏侧栏' },
+    { keys: mod('0'), action: '适应宽度 / 复位字号' },
+    { keys: mod('\\'), action: '显示 / 隐藏侧栏' },
     { keys: '页码框 Enter', action: '跳到输入的页' },
     { keys: '分隔条 ← / →', action: '调整侧栏与面板宽度' },
   ];

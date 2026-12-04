@@ -19,6 +19,112 @@
  */
 
 import { ProviderError } from '../errors.mjs';
+import { tokenCount } from '../tokenUsage.mjs';
+
+/** A reply larger than this is not a chat-completions JSON object we should buffer. */
+export const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
+
+/** How long cleanup may wait for a stream to acknowledge a cancellation. */
+const CANCEL_SETTLE_MS = 250;
+
+/**
+ * Cancels a stream reader or body without letting a stalled cancel block the call.
+ *
+ * `cancel()` waits for the underlying source. On a dead connection that wait can be unbounded,
+ * and awaiting it in cleanup turned a bounded deadline into a permanently pending request. The
+ * rejection is swallowed here, so abandoning the cancel later cannot become an unhandled
+ * rejection either.
+ */
+async function cancelQuietly(target, timeoutMs = CANCEL_SETTLE_MS) {
+  if (target === null || target === undefined) return;
+  let timer;
+  const bounded = new Promise((resolve) => {
+    timer = setTimeout(resolve, timeoutMs);
+  });
+  const cancelled = Promise.resolve()
+    .then(() => target.cancel())
+    .catch(() => undefined);
+  try {
+    await Promise.race([cancelled, bounded]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function abortError() {
+  return new DOMException('The request was aborted.', 'AbortError');
+}
+
+/**
+ * Reads a JSON response with a hard byte ceiling.
+ *
+ * `response.json()` buffers the whole body before parsing, so a misbehaving endpoint could make
+ * the sidecar allocate an arbitrary amount. Reading the stream ourselves stops at the cap and
+ * cancels the rest.
+ *
+ * `signal` is the same deadline/cancellation the request was made with. The body arrives after
+ * `fetch` has resolved, so this is what ends a stream that stalls after its headers: aborting
+ * cancels the reader, and a pending read settles instead of waiting forever.
+ */
+async function readJsonResponse(response, maxBytes, signal) {
+  const declared = response.headers.get('content-length');
+  if (declared !== null && Number(declared) > maxBytes) {
+    await cancelQuietly(response.body);
+    throw new ProviderError('upstream', '模型服务返回的内容过大，已拒绝读取。', {
+      requestSent: true,
+    });
+  }
+  if (response.body === null) {
+    throw new ProviderError('upstream', '模型服务返回的内容里没有可用的回答。', {
+      requestSent: true,
+    });
+  }
+
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  const wasAborted = () => signal?.aborted === true;
+  // Cancelling the reader makes a pending `read()` settle, so the loop below ends even when the
+  // upstream never sends another byte.
+  const onAbort = () => {
+    void reader.cancel().catch(() => undefined);
+  };
+  signal?.addEventListener('abort', onAbort, { once: true });
+  try {
+    if (wasAborted()) throw abortError();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (wasAborted()) throw abortError();
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await cancelQuietly(reader);
+        throw new ProviderError('upstream', '模型服务返回的内容过大，已拒绝读取。', {
+          requestSent: true,
+        });
+      }
+      chunks.push(value);
+    }
+    if (wasAborted()) throw abortError();
+  } finally {
+    signal?.removeEventListener('abort', onAbort);
+    await cancelQuietly(reader);
+    try {
+      reader.releaseLock();
+    } catch {
+      // A pending read can still own the lock for a tick after cancellation; the stream is
+      // already cancelled, so there is nothing left to release the connection from.
+    }
+  }
+
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return JSON.parse(new TextDecoder().decode(merged));
+}
 
 /**
  * Status codes mapped to what the reader should do next. `402` is a balance problem rather than
@@ -61,42 +167,6 @@ function incompleteMessage(reason, finishReason) {
   return '模型服务中断了这次生成，回答可能不完整。';
 }
 
-/** A bounded `response.json()`: reads at most `maxBytes` of body, then gives up. */
-async function readBoundedBody(response, maxBytes) {
-  const declared = Number(response.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > maxBytes) {
-    throw new Error(`response body exceeds ${String(maxBytes)} bytes`);
-  }
-  const reader = response.body?.getReader();
-  if (reader === undefined) {
-    // No stream to bound (an injected fetch in tests); fall back to reading it whole.
-    const text = await response.text();
-    if (text.length > maxBytes) throw new Error(`response body exceeds ${String(maxBytes)} bytes`);
-    return text;
-  }
-  const chunks = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > maxBytes) {
-      await reader.cancel().catch(() => undefined);
-      throw new Error(`response body exceeds ${String(maxBytes)} bytes`);
-    }
-    chunks.push(value);
-  }
-  const parts = [];
-  let offset = 0;
-  for (const chunk of chunks) {
-    parts.push(new TextDecoder('utf-8').decode(chunk, { stream: true }));
-    offset += chunk.byteLength;
-  }
-  parts.push(new TextDecoder('utf-8').decode());
-  void offset;
-  return parts.join('');
-}
-
 export function createChatCompletionsProvider({
   id,
   label,
@@ -119,9 +189,8 @@ export function createChatCompletionsProvider({
    */
   reasoningTiers,
   timeoutMs = 60_000,
+  maxResponseBytes = MAX_RESPONSE_BYTES,
   fetchImpl = fetch,
-  /** Upper bound on the upstream response body, so a hostile endpoint cannot exhaust memory. */
-  maxResponseBytes = 32 * 1024 * 1024,
 }) {
   if (typeof apiKey !== 'string' || apiKey === '') {
     throw new ProviderError('config', `${label} 需要 API Key，但还没有配置。`);
@@ -157,127 +226,145 @@ export function createChatCompletionsProvider({
       };
       signal?.addEventListener('abort', relay, { once: true });
 
-      let response;
+      // The deadline and the caller's cancellation must cover the response body as well as the
+      // request. Clearing them when `fetch` resolves would leave a stalled stream with neither.
       try {
-        response = await fetchImpl(`${baseUrl}/chat/completions`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${apiKey}`,
-          },
-          body: JSON.stringify({
-            model,
-            messages: [{ role: 'system', content: system }, ...messages],
-            max_tokens: maxTokens,
-            temperature: sampling,
-            stream: false,
-            // Deliberately *not* `response_format: json_object`.
-            //
-            // The answer is plain text ending in a small JSON citation block (see `prompt.mjs`).
-            // JSON mode would put the whole LaTeX-heavy answer back inside a JSON string, which
-            // is the exact shape that failed on a real reply: the model escaped its own protocol
-            // into `answer` and the envelope never closed. The one part that must be JSON is
-            // small, and it is checked rather than trusted.
-            ...(dialectBody === null ? {} : dialectBody({ reasoningEffort })),
-          }),
-          signal: controller.signal,
-          // A redirect would carry the Authorization header to whatever host the redirect
-          // names. Every endpoint here is the one configured endpoint; there is nothing to
-          // follow, so a redirect is an error rather than a detour.
-          redirect: 'error',
-        });
-      } catch (error) {
-        // The message of a fetch failure can contain the URL. Only the category is kept.
-        void error;
-        if (timedOut) {
-          throw new ProviderError('timeout', `模型在 ${String(timeoutMs)} 毫秒内没有返回。`);
+        // A signal that was already cancelled before this call never fires its event at the
+        // listener above. Check the state synchronously, before any network work: an aborted
+        // request must not send the paper, and must not spend the reader's credit.
+        if (signal?.aborted === true) {
+          throw new ProviderError('network', '请求已取消。', { requestSent: false });
         }
-        if (signal?.aborted === true) throw new ProviderError('network', '请求已取消。');
-        throw new ProviderError('network', '连接不上模型服务，请检查网络或代理设置。');
-      }
 
-      // The deadline and the caller's cancellation keep covering the body read: a stalled or
-      // endless upstream must not hold a concurrency slot open forever. The cleanup runs once
-      // the body has been consumed (or failed), not when the headers arrive.
-      let raw;
-      try {
-        raw = await readBoundedBody(response, maxResponseBytes);
-      } catch (error) {
-        if (timedOut) {
-          throw new ProviderError('timeout', `模型在 ${String(timeoutMs)} 毫秒内没有返回。`);
+        let response;
+        try {
+          response = await fetchImpl(`${baseUrl}/chat/completions`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${apiKey}`,
+            },
+            body: JSON.stringify({
+              model,
+              messages: [{ role: 'system', content: system }, ...messages],
+              max_tokens: maxTokens,
+              temperature: sampling,
+              stream: false,
+              // Deliberately *not* `response_format: json_object`.
+              //
+              // The answer is plain text ending in a small JSON citation block (see `prompt.mjs`).
+              // JSON mode would put the whole LaTeX-heavy answer back inside a JSON string, which
+              // is the exact shape that failed on a real reply: the model escaped its own protocol
+              // into `answer` and the envelope never closed. The one part that must be JSON is
+              // small, and it is checked rather than trusted.
+              ...(dialectBody === null ? {} : dialectBody({ reasoningEffort })),
+            }),
+            signal: controller.signal,
+            // Rust's `/models` request already refuses redirects for this exact reason. Following
+            // a 307/308 here could replay the paper text to another endpoint.
+            redirect: 'error',
+          });
+        } catch (error) {
+          // The message of a fetch failure can contain the URL. Only the category is kept.
+          // `requestSent` stays true even for a connection error: fetch had been called, so the
+          // local budget cannot claim the provider did no work.
+          void error;
+          if (timedOut) {
+            throw new ProviderError('timeout', `模型在 ${String(timeoutMs)} 毫秒内没有返回。`, {
+              requestSent: true,
+            });
+          }
+          if (signal?.aborted === true) {
+            throw new ProviderError('network', '请求已取消。', { requestSent: true });
+          }
+          throw new ProviderError('network', '连接不上模型服务，请检查网络或代理设置。', {
+            requestSent: true,
+          });
         }
-        if (signal?.aborted === true) throw new ProviderError('network', '请求已取消。');
-        void error;
-        throw new ProviderError('upstream', '读取模型服务的响应失败。');
+
+        if (!response.ok) {
+          // The body may quote the prompt back, and it is not needed. Cancel the stream instead
+          // of buffering an unbounded error page.
+          await cancelQuietly(response.body);
+          const category = categoryForStatus(response.status);
+          const wording = {
+            auth: '模型服务拒绝了这次请求（凭据无效或没有权限）。',
+            'insufficient-balance': '模型服务账户余额不足，需要充值后才能继续。',
+            'rate-limit': '模型服务表示频率或并发受限，请稍后重试。',
+            'invalid-request': `模型服务认为这次请求的参数不合法（HTTP ${String(response.status)}），这是应用的配置问题。`,
+            upstream: `模型服务返回了错误（HTTP ${String(response.status)}）。`,
+            network: '连接模型服务失败。',
+            timeout: '模型服务超时。',
+            config: '模型服务配置有误。',
+          }[category];
+          throw new ProviderError(category, wording, { requestSent: true });
+        }
+
+        let payload;
+        try {
+          payload = await readJsonResponse(response, maxResponseBytes, controller.signal);
+        } catch (error) {
+          if (error instanceof ProviderError) throw error;
+          if (timedOut) {
+            throw new ProviderError('timeout', `模型在 ${String(timeoutMs)} 毫秒内没有返回。`, {
+              requestSent: true,
+            });
+          }
+          if (signal?.aborted === true) {
+            throw new ProviderError('network', '请求已取消。', { requestSent: true });
+          }
+          throw new ProviderError('upstream', '模型服务返回的不是 JSON。', { requestSent: true });
+        }
+
+        const choice = Array.isArray(payload?.choices) ? payload.choices[0] : undefined;
+        const finishReason =
+          typeof choice?.finish_reason === 'string' ? choice.finish_reason : null;
+        // `reasoning_content` is the thinking, kept apart from the answer on purpose: it is not
+        // the reply and must never be shown or parsed as one.
+        const content = choice?.message?.content;
+        if (typeof content !== 'string' || content.trim() === '') {
+          if (finishReason !== null && INCOMPLETE_REASONS.has(finishReason)) {
+            throw new ProviderError('incomplete', incompleteMessage('length', finishReason), {
+              requestSent: true,
+            });
+          }
+          if (finishReason === 'content_filter') {
+            throw new ProviderError(
+              'upstream',
+              '模型服务的输出被内容策略拦截了，这次没有得到回答。',
+              { requestSent: true },
+            );
+          }
+          throw new ProviderError('upstream', '模型服务返回的内容里没有可用的回答。', {
+            requestSent: true,
+          });
+        }
+
+        const usage = payload?.usage;
+        const details = usage?.completion_tokens_details;
+        return {
+          text: content,
+          usage:
+            usage === undefined || usage === null
+              ? null
+              : {
+                  promptTokens: tokenCount(usage.prompt_tokens),
+                  completionTokens: tokenCount(usage.completion_tokens),
+                  /** Present only in thinking mode; the part of the budget spent thinking. */
+                  reasoningTokens: tokenCount(details?.reasoning_tokens),
+                  cachedPromptTokens: tokenCount(usage.prompt_cache_hit_tokens),
+                },
+          // `length` is the documented way to learn the answer hit the token ceiling; the other
+          // two mean the service stopped it for its own reasons, which also leaves it incomplete.
+          truncated: finishReason !== null && INCOMPLETE_REASONS.has(finishReason),
+          /** Why generation stopped, verbatim from the provider. Safe to record: an enum, no text. */
+          finishReason,
+          stopped: finishReason,
+        };
       } finally {
         clearTimeout(timer);
         signal?.removeEventListener('abort', relay);
       }
-
-      if (!response.ok) {
-        // The body was read only to bound it; it may quote the prompt back, and it is not kept.
-        const category = categoryForStatus(response.status);
-        const wording = {
-          auth: '模型服务拒绝了这次请求（凭据无效或没有权限）。',
-          'insufficient-balance': '模型服务账户余额不足，需要充值后才能继续。',
-          'rate-limit': '模型服务表示频率或并发受限，请稍后重试。',
-          'invalid-request': `模型服务认为这次请求的参数不合法（HTTP ${String(response.status)}），这是应用的配置问题。`,
-          upstream: `模型服务返回了错误（HTTP ${String(response.status)}）。`,
-          network: '连接模型服务失败。',
-          timeout: '模型服务超时。',
-          config: '模型服务配置有误。',
-        }[category];
-        throw new ProviderError(category, wording);
-      }
-
-      let payload;
-      try {
-        payload = JSON.parse(raw);
-      } catch {
-        throw new ProviderError('upstream', '模型服务返回的不是 JSON。');
-      }
-
-      const choice = Array.isArray(payload?.choices) ? payload.choices[0] : undefined;
-      const finishReason = typeof choice?.finish_reason === 'string' ? choice.finish_reason : null;
-      // `reasoning_content` is the thinking, kept apart from the answer on purpose: it is not
-      // the reply and must never be shown or parsed as one.
-      const content = choice?.message?.content;
-      if (typeof content !== 'string' || content.trim() === '') {
-        if (finishReason !== null && INCOMPLETE_REASONS.has(finishReason)) {
-          throw new ProviderError('incomplete', incompleteMessage('length', finishReason));
-        }
-        if (finishReason === 'content_filter') {
-          throw new ProviderError('upstream', '模型服务的输出被内容策略拦截了，这次没有得到回答。');
-        }
-        throw new ProviderError('upstream', '模型服务返回的内容里没有可用的回答。');
-      }
-
-      const usage = payload?.usage;
-      const details = usage?.completion_tokens_details;
-      return {
-        text: content,
-        usage:
-          usage === undefined || usage === null
-            ? null
-            : {
-                promptTokens: typeof usage.prompt_tokens === 'number' ? usage.prompt_tokens : null,
-                completionTokens:
-                  typeof usage.completion_tokens === 'number' ? usage.completion_tokens : null,
-                /** Present only in thinking mode; the part of the budget spent thinking. */
-                reasoningTokens:
-                  typeof details?.reasoning_tokens === 'number' ? details.reasoning_tokens : null,
-                cachedPromptTokens:
-                  typeof usage.prompt_cache_hit_tokens === 'number'
-                    ? usage.prompt_cache_hit_tokens
-                    : null,
-              },
-        // `length` is the documented way to learn the answer hit the token ceiling; the other
-        // two mean the service stopped it for its own reasons, which also leaves it incomplete.
-        truncated: finishReason !== null && INCOMPLETE_REASONS.has(finishReason),
-        /** Why generation stopped, verbatim from the provider. Safe to record: an enum, no text. */
-        finishReason,
-        stopped: finishReason,
-      };
     },
   };
 }

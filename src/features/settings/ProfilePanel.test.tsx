@@ -78,7 +78,7 @@ describe('ProfilePanel', () => {
 
   it('lists the shortcuts that really exist', () => {
     setup();
-    expect(screen.getByText('Ctrl / Cmd + F')).toBeInTheDocument();
+    expect(screen.getByText('Ctrl + F')).toBeInTheDocument();
     expect(screen.getByText('在论文内查找')).toBeInTheDocument();
     expect(screen.getByText('Esc')).toBeInTheDocument();
   });
@@ -95,7 +95,7 @@ describe('ProfilePanel', () => {
       expect(screen.getByText('⌘ F')).toBeInTheDocument();
       expect(screen.getByText('⌘ K')).toBeInTheDocument();
       expect(screen.getByText('⌥← / ⌥→')).toBeInTheDocument();
-      expect(screen.queryByText('Ctrl / Cmd + F')).not.toBeInTheDocument();
+      expect(screen.queryByText('Ctrl + F')).not.toBeInTheDocument();
     } finally {
       Object.defineProperty(navigator, 'userAgent', {
         configurable: true,

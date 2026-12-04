@@ -12,7 +12,8 @@ import {
 } from 'lucide-react';
 import { useMemo } from 'react';
 import type { Project } from '../../domain/project';
-import { modKeyLabel } from '../../services/desktop/platform';
+import { formatShortcut, isWindows } from '../../services/desktop/platform';
+import { isDesktopApp } from '../../services/desktop/aiService';
 import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from '../../app/config';
 import { formatRelativeDay } from '../../ui/format';
 import { glowProps } from '../../ui/glow';
@@ -76,6 +77,8 @@ export function Sidebar(props: SidebarProps) {
     renamingId,
     open,
   } = props;
+  const desktop = isDesktopApp();
+  const dragRegion = desktop ? (isWindows() ? 'deep' : 'true') : undefined;
   // updatedAt is the "last touched" clock; reading sessions will bump it once a reader exists.
   const recent = useMemo(
     () =>
@@ -93,7 +96,7 @@ export function Sidebar(props: SidebarProps) {
       inert={!open}
       {...glowProps}
     >
-      <div className="sidebar-top" data-tauri-drag-region="true">
+      <div className="sidebar-top" data-tauri-drag-region={dragRegion}>
         <span className="brand">Research Workspace</span>
         <button
           type="button"
@@ -116,7 +119,7 @@ export function Sidebar(props: SidebarProps) {
         >
           <Search size={15} aria-hidden="true" />
           <span>全局检索</span>
-          <kbd className="sidebar-kbd">{modKeyLabel()} K</kbd>
+          <kbd className="sidebar-kbd">{formatShortcut('K', { macSpace: true })}</kbd>
         </button>
 
         <button

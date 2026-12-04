@@ -10,26 +10,23 @@ export function isMacOS(): boolean {
   return navigator.userAgent.includes('Macintosh');
 }
 
-/**
- * macOS 桌面端：页面头部启用原生窗口拖动区（data-tauri-drag-region）。
- *
- * 拖动区只在 Tauri 环境有意义；浏览器里该属性是惰性的。Windows 仍只从自绘窗口条拖动，
- * 不受此开关影响。
- */
+export function isWindows(): boolean {
+  return navigator.userAgent.includes('Windows');
+}
+
 export function isMacDesktop(): boolean {
   return isDesktopApp() && isMacOS();
 }
-/** macOS 显示 ⌘，其余平台显示 Ctrl。 */
-export function modKeyLabel(): string {
-  return isMacOS() ? '⌘' : 'Ctrl';
+
+/** Tauri 处理整棵头部子树，并跳过其中的交互控件。 */
+export function desktopDragRegion(): 'deep' | undefined {
+  return isDesktopApp() ? 'deep' : undefined;
 }
 
-/** macOS 的 Option 键显示 ⌥，其余平台显示 Alt。 */
-export function altKeyLabel(): string {
-  return isMacOS() ? '⌥' : 'Alt';
-}
-
-/** 阅读位置快捷键：macOS 写作 ⌥←，其余平台保持 Alt+←。 */
-export function altArrowLabel(arrow: '←' | '→'): string {
-  return isMacOS() ? `${altKeyLabel()}${arrow}` : `${altKeyLabel()}+${arrow}`;
+export function formatShortcut(
+  key: string,
+  { alt = false, macSpace = false }: { alt?: boolean; macSpace?: boolean } = {},
+): string {
+  if (isMacOS()) return `${alt ? '⌥' : '⌘'}${macSpace ? ' ' : ''}${key}`;
+  return `${alt ? 'Alt' : 'Ctrl'}\u00a0+\u00a0${key}`;
 }

@@ -2988,7 +2988,9 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-single-instance",
  "uuid",
+ "window-vibrancy",
  "windows-sys 0.61.2",
+ "zeroize",
 ]
 
 [[package]]
