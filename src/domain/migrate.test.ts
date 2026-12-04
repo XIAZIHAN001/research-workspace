@@ -49,7 +49,7 @@ describe('migrateStoredPayload: Phase 0 payloads', () => {
     const outcome = migrateStoredPayload(PHASE_0);
     expect(outcome.ok).toBe(true);
     expect(outcome.ok && outcome.from).toBe(1);
-    expect(SCHEMA_VERSION).toBe(10);
+    expect(SCHEMA_VERSION).toBe(12);
   });
 
   it('keeps every project with its id, name, order and timestamps', () => {
@@ -930,5 +930,57 @@ describe('v9 → v10: summary origin hash', () => {
     expect(outcome.ok).toBe(true);
     expect(outcome.ok && outcome.state.papers.pa?.summary?.text).toContain('问题');
     expect(outcome.ok && outcome.state.papers.pa?.summary?.pdfSha256).toBeUndefined();
+  });
+});
+
+describe('v10 → v11: paper knowledge brief', () => {
+  const base = {
+    version: 10,
+    projects: [],
+    papers: {
+      pa: { id: 'pa', title: 'Paper', authors: [], createdAt: 1, updatedAt: 1 },
+    },
+    annotations: [],
+    bookmarks: [],
+    glossary: [],
+    selectedId: null,
+  };
+
+  it('states the new version and keeps a brief the payload already carries', () => {
+    const withBrief = JSON.stringify({
+      ...base,
+      papers: {
+        pa: {
+          ...base.papers.pa,
+          knowledgeBrief: {
+            text: '全文主旨与章节脉络。',
+            outlineMap: '1 引言 (pp.1-4)',
+            pdfSha256: 'c'.repeat(64),
+            provider: 'mock',
+            providerLabel: '本地模拟',
+            model: 'mock-1',
+            online: false,
+            createdAt: 11,
+          },
+        },
+      },
+    });
+    const outcome = migrateStoredPayload(withBrief);
+    expect(outcome.ok && outcome.from).toBe(10);
+    if (!outcome.ok) throw new Error(outcome.detail);
+    const brief = outcome.state.papers.pa?.knowledgeBrief;
+    expect(brief?.text).toContain('全文主旨');
+    expect(brief?.outlineMap).toContain('引言');
+    expect(brief?.pdfSha256).toBe('c'.repeat(64));
+  });
+
+  it('drops a malformed brief rather than refusing the payload', () => {
+    const broken = JSON.stringify({
+      ...base,
+      papers: { pa: { ...base.papers.pa, knowledgeBrief: { text: 42 } } },
+    });
+    const outcome = migrateStoredPayload(broken);
+    expect(outcome.ok).toBe(true);
+    expect(outcome.ok && outcome.state.papers.pa?.knowledgeBrief).toBeUndefined();
   });
 });

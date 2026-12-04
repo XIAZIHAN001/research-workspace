@@ -1,6 +1,7 @@
 import { CircleCheck, Download, NotebookPen, Search, Sparkles, Undo2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { downloadTextFile } from '../../services/download';
+import { desktopDragRegion, isMacDesktop } from '../../services/desktop/platform';
 import { Dialog } from '../../ui/Dialog';
 import type { AiClient } from '../reader/useAiReading';
 import { ANNOTATION_KINDS, ANNOTATION_KIND_LABEL, type Annotation } from '../../domain/annotation';
@@ -173,8 +174,13 @@ export function NotesView({
   const filtered = query !== '' || kind !== 'all' || paperId !== '' || questionStatus !== null;
 
   return (
-    <section className="notes-page" aria-labelledby="notes-page-title">
-      <header className="library-head">
+    <section
+      className="notes-page"
+      aria-labelledby="notes-page-title"
+      /* macOS：页面空白带也是拖动区（'true' 只作用于 section 本体的 padding/空隙）。 */
+      data-tauri-drag-region={isMacDesktop() ? 'true' : undefined}
+    >
+      <header className="library-head" data-tauri-drag-region={desktopDragRegion()}>
         <h1 id="notes-page-title" className="library-title">
           全部笔记
         </h1>
@@ -260,7 +266,7 @@ export function NotesView({
       {groups.length === 0 ? (
         <p className="library-empty">
           {annotations.length === 0
-            ? '还没有笔记。阅读时选中文字，就能留下高亮和笔记。'
+            ? '暂无笔记'
             : filtered
               ? '没有符合筛选条件的笔记。'
               : '没有笔记。'}

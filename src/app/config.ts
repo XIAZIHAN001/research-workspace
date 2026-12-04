@@ -29,6 +29,12 @@ export const ZOOM_LAST_STORAGE_KEY = 'rw.zoomLast';
 export const DENSITY_STORAGE_KEY = 'rw.density';
 /** The UI text size step. Never affects the PDF pages themselves. */
 export const UI_FONT_STORAGE_KEY = 'rw.uiFont';
+/** AI 提问是否默认补一小节领域前置知识（阅读会话间保持）。 */
+export const AI_PREREQUISITES_STORAGE_KEY = 'rw.aiPrerequisites';
+/** AI 提问的思考程度档位（none/low/high/max）；缺省表示跟随服务配置。 */
+export const AI_EFFORT_STORAGE_KEY = 'rw.aiEffort';
+/** AI 回复偏好（语言/详略/格式/风格/领域视角），设置弹窗与 AI 面板共享。 */
+export const AI_PROMPT_PREFS_STORAGE_KEY = 'rw.aiPromptPrefs';
 /** How strongly scrolling surfaces fade at their edges: off, soft (default) or standard. */
 export const SCROLL_EDGE_STORAGE_KEY = 'rw.scrollEdge';
 /** The spaced-repetition schedule for confirmed concepts. Own key, own version (reviewStore). */
@@ -55,10 +61,10 @@ export const NARROW_VIEWPORT_QUERY = '(max-width: 759px)';
  *
  * Deliberately not the sidebar's 759px: the reading layout needs the column to fold much
  * earlier, because the page itself has to keep a readable width beside it. The number is
- * duplicated in `styles/reader.css` (`@media (max-width: 1100px)`) because a media query cannot
+ * duplicated in `styles/reader.css` (`@media (max-width: 960px)`) because a media query cannot
  * read a custom property — the two must change together, and the CSS block says so.
  */
-export const READER_OVERLAY_QUERY = '(max-width: 1100px)';
+export const READER_OVERLAY_QUERY = '(max-width: 960px)';
 /**
  * How far a column may be dragged, in CSS pixels.
  *
@@ -70,10 +76,10 @@ export const READER_OVERLAY_QUERY = '(max-width: 1100px)';
 export const SIDEBAR_MIN_WIDTH = 200;
 export const SIDEBAR_MAX_WIDTH = 420;
 /** The designed default. Stored widths always win; this is what "恢复默认" writes. */
-export const SIDEBAR_DEFAULT_WIDTH = 224;
+export const SIDEBAR_DEFAULT_WIDTH = 210;
 export const PANEL_MIN_WIDTH = 260;
 export const PANEL_MAX_WIDTH = 560;
-export const PANEL_DEFAULT_WIDTH = 360;
+export const PANEL_DEFAULT_WIDTH = 320;
 export const DARK_SCHEME_QUERY = '(prefers-color-scheme: dark)';
 export const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 

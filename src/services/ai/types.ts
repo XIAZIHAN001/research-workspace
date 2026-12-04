@@ -10,6 +10,38 @@
 export type AiMode =
   'explain' | 'walkthrough' | 'formula' | 'translate' | 'ask' | 'summarize' | 'draft';
 
+/**
+ * 本档请求允许模型花多少推理预算（「思考程度」）。
+ *
+ * `none` 关闭思考；`low` / `high` / `max` 依次加深。缺省表示跟随服务自己的配置——
+ * 页面不需要知道那个默认值是什么（`AiHealth.reasoningEffort` 会把它展示出来）。
+ */
+export type AiReasoningEffort = 'none' | 'low' | 'high' | 'max';
+
+/**
+ * AI 回复偏好：只改变回答的呈现方式，不改变引用校验与防注入规则。
+ *
+ * 这五个槽位是唯一允许进入 system 消息的自由度：四个是白名单枚举，
+ * `domain` 是经过长度与字符消毒的短标签。服务端会逐字段校验并补默认值。
+ */
+export type AiPromptLanguage = 'zh' | 'en' | 'bilingual';
+export type AiPromptDetail = 'brief' | 'standard' | 'deep';
+export type AiPromptFormat = 'structured' | 'prose' | 'tldr';
+export type AiPromptTone = 'concise' | 'intuitive' | 'rigorous';
+
+export interface AiPromptPrefs {
+  /** 输出语言：zh 简体中文（保留关键术语英文原词）/ en / bilingual。 */
+  language: AiPromptLanguage;
+  /** 详细程度：brief 极简速览 / standard 标准精读 / deep 深度拆解。 */
+  detail: AiPromptDetail;
+  /** 输出格式：structured 分点结构 / prose 连贯段落 / tldr 先结论后要点。 */
+  format: AiPromptFormat;
+  /** 讲解风格：concise 精炼直白 / intuitive 通俗多类比 / rigorous 严谨偏推导。 */
+  tone: AiPromptTone;
+  /** 可选学科角色标签（≤ 40 字，服务端会消毒）；空串表示按论文内容自动匹配。 */
+  domain: string;
+}
+
 export const AI_MODE_LABEL: Record<AiMode, string> = {
   explain: '解释这段话',
   walkthrough: '逐步讲解原理',
@@ -67,6 +99,14 @@ export interface AiDocumentScope {
   charsSent: number;
   /** True when the length cap (or the passage cap) left some pages behind. */
   truncated: boolean;
+  /**
+   * Client-side detail for the disclosure, set only when the request was assembled by
+   * question-keyword recall (a long document where sequential pages would have crowded out
+   * the ones the question is actually about). The service drops this field.
+   */
+  recallPages?: number;
+  /** Pages around the reader's current page that recall keeps regardless of the question. */
+  neighborhoodPages?: number;
 }
 
 export interface AiAskRequest {
@@ -80,6 +120,21 @@ export interface AiAskRequest {
   /** What the reader's own layout check found, stated as a measurement rather than a guess. */
   layoutNotice?: string | null;
   scope?: AiScope;
+  /**
+   * 允许模型先补一小节领域前置知识（「前置知识补充」），再回答问题本身。
+   * 默认 false：回答严格依据论文原文，与既有契约逐字兼容。
+   */
+  includePrerequisites?: boolean;
+  /**
+   * 本档请求的思考程度。缺省跟随服务配置；`none` 关闭思考，其余档位依次加深。
+   * 只有声明了思考模式的服务会真正用到它。
+   */
+  reasoningEffort?: AiReasoningEffort;
+  /**
+   * 本档请求的回复偏好（语言/详细程度/格式/风格/领域视角）。缺省由服务补默认值；
+   * 字段值经过服务端白名单校验，非法枚举返回 400。
+   */
+  promptPrefs?: AiPromptPrefs;
   /**
    * Client-side bookkeeping for the disclosure. The service normalises the request and drops
    * this field; it is never part of the prompt.
@@ -234,6 +289,13 @@ export interface AiHealth {
   instanceId?: string;
   /** What the provider will spend per call, in its own terms; null for the offline provider. */
   reasoning: string | null;
+  /**
+   * The service's configured default reasoning effort, and the values the ask panel may pick
+   * for one request. Present together; the panel hides the switch when the provider has no
+   * thinking mode (`reasoning === null`).
+   */
+  reasoningEffort?: string;
+  reasoningEfforts?: readonly string[];
   online: boolean;
   budget?: AiBudget;
   usage?: AiUsageTotals;

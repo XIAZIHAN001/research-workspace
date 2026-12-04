@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildAskContext,
   buildHistory,
+  extractQueryTerms,
   CONTEXT_WINDOW,
   describeContext,
   documentScope,
@@ -10,6 +11,9 @@ import {
   MAX_HISTORY_CHARS,
   MAX_PASSAGE_CHARS,
   PASSAGE_IDS,
+  RECALL_MAX_PAGES,
+  RECALL_RADIUS,
+  MAX_CITED_WORKS_CONTEXT_CHARS,
   summarizeContext,
 } from './context';
 import type { AiAskRequest } from './types';
@@ -320,6 +324,273 @@ describe('buildAskContext: the whole paper', () => {
     expect(describeContext(pageAsk())).toContain('整篇文档 3/3 页');
     // The primary passage is included in the total: 12 characters of page plus 21 of the paper.
     expect(describeContext(pageAsk())).toContain('合计 33 字');
+  });
+});
+
+describe('buildAskContext: the knowledge brief', () => {
+  const briefAsk = (overrides: Partial<Parameters<typeof buildAskContext>[0]> = {}): AiAskRequest =>
+    buildAskContext({
+      paperId: 'paper-1',
+      title: 'A Paper',
+      pdfSha256: 'a'.repeat(64),
+      page: 3,
+      pageText: 'CURRENT PAGE',
+      mode: 'ask',
+      question: '第三章讲了什么？',
+      ...overrides,
+    });
+
+  it('sends the brief as the first passage and marks it as background, not as the selection', () => {
+    const request = briefAsk({ knowledgeBrief: '全文主旨与章节脉络。' });
+    expect(request.passages[0]?.id).toBe(PASSAGE_IDS.brief);
+    expect(request.passages[0]?.selection).toBe(false);
+    expect(request.passages[0]?.text).toBe('全文主旨与章节脉络。');
+    // Exactly one selection, and it is still the reader's own page.
+    expect(request.passages.filter((passage) => passage.selection)).toHaveLength(1);
+    expect(request.passages[1]?.id).toBe(PASSAGE_IDS.page);
+  });
+
+  it('enters document scope with the brief even when extraction produced no pages', () => {
+    const request = briefAsk({ knowledgeBrief: '全文背景。' });
+    expect(request.scope).toBe('document');
+    expect(request.document).toBeDefined();
+    expect(request.document?.truncated).toBe(false);
+  });
+
+  it('never truncates the brief away: it is the whole point of the layer', () => {
+    const longBrief = '背景'.repeat(1200);
+    const request = briefAsk({ knowledgeBrief: longBrief });
+    expect(request.passages[0]?.text).toBe(longBrief);
+  });
+
+  it('sits ahead of the document pages and is named in the description', () => {
+    const request = briefAsk({
+      knowledgeBrief: '全文背景。',
+      documentPages: [
+        { page: 1, text: 'FIRST PAGE' },
+        { page: 2, text: 'SECOND PAGE' },
+        { page: 3, text: 'CURRENT PAGE' },
+      ],
+    });
+    expect(request.passages.map((passage) => passage.id)).toEqual([
+      PASSAGE_IDS.brief,
+      PASSAGE_IDS.page,
+      'p1',
+      'p2',
+    ]);
+    const line = describeContext(request);
+    expect(line).toContain('全文知识背景');
+    expect(line).toContain('整篇文档 3/3 页');
+  });
+
+  it('ignores a blank brief', () => {
+    const request = briefAsk({ knowledgeBrief: '   ' });
+    expect(request.passages.some((passage) => passage.id === PASSAGE_IDS.brief)).toBe(false);
+    expect(request.scope).toBe('page');
+  });
+});
+
+describe('buildAskContext: the cited-works brief', () => {
+  const citedAsk = (overrides: Partial<Parameters<typeof buildAskContext>[0]> = {}): AiAskRequest =>
+    buildAskContext({
+      paperId: 'paper-1',
+      title: 'A Paper',
+      pdfSha256: 'a'.repeat(64),
+      page: 3,
+      pageText: 'CURRENT PAGE',
+      mode: 'ask',
+      question: '本文和 [12] 有什么区别？',
+      ...overrides,
+    });
+
+  it('travels as a background passage right after the brief, never as the selection', () => {
+    const request = citedAsk({
+      knowledgeBrief: '全文背景。',
+      citedWorks: '[12] 前身方法｜HNSW (2018)\n机制：图索引。\n差异：本文改用分片。',
+    });
+    expect(request.passages.map((passage) => passage.id)).toEqual([
+      PASSAGE_IDS.brief,
+      PASSAGE_IDS.citedWorks,
+      PASSAGE_IDS.page,
+    ]);
+    expect(request.passages[1]?.selection).toBe(false);
+    expect(request.passages[1]?.text).toContain('HNSW');
+    // Exactly one selection still: the reader's page.
+    expect(request.passages.filter((passage) => passage.selection)).toHaveLength(1);
+  });
+
+  it('caps the cited-works passage at the context ceiling instead of blowing the budget', () => {
+    const request = citedAsk({ citedWorks: '很长的精要'.repeat(600) });
+    const passage = request.passages.find((entry) => entry.id === PASSAGE_IDS.citedWorks);
+    expect(passage?.text.length).toBeLessThanOrEqual(MAX_CITED_WORKS_CONTEXT_CHARS);
+  });
+
+  it('counts as document scope even without a brief or extracted pages', () => {
+    const request = citedAsk({ citedWorks: '[12] 相关工作｜相关文献' });
+    expect(request.scope).toBe('document');
+    expect(request.document).toBeDefined();
+  });
+
+  it('ignores a blank cited-works text entirely', () => {
+    const request = citedAsk({ citedWorks: '   ' });
+    expect(request.passages.some((passage) => passage.id === PASSAGE_IDS.citedWorks)).toBe(false);
+    expect(request.scope).toBe('page');
+  });
+
+  it('is named in the context description', () => {
+    const line = describeContext(citedAsk({ citedWorks: '[12] 前身方法｜HNSW' }));
+    expect(line).toContain('核心引用精要');
+    expect(line).toContain('合计');
+  });
+});
+
+describe('buildAskContext: includePrerequisites', () => {
+  const base: Parameters<typeof buildAskContext>[0] = {
+    paperId: 'paper-1',
+    title: 'A Paper',
+    pdfSha256: 'a'.repeat(64),
+    page: 1,
+    pageText: 'CURRENT PAGE',
+    mode: 'ask',
+    question: '这里为什么用 KZG？',
+  };
+
+  it('stays off by default: the request carries no prerequisites field', () => {
+    expect(buildAskContext(base).includePrerequisites).toBeUndefined();
+  });
+
+  it('carries the flag only when the reader turned it on', () => {
+    expect(buildAskContext({ ...base, includePrerequisites: true }).includePrerequisites).toBe(
+      true,
+    );
+    expect(
+      buildAskContext({ ...base, includePrerequisites: false }).includePrerequisites,
+    ).toBeUndefined();
+  });
+
+  it('passes the reasoning effort through only when it was set', () => {
+    expect(buildAskContext(base).reasoningEffort).toBeUndefined();
+    expect(buildAskContext({ ...base, reasoningEffort: 'high' }).reasoningEffort).toBe('high');
+    expect(buildAskContext({ ...base, reasoningEffort: 'none' }).reasoningEffort).toBe('none');
+  });
+
+  it('passes the reply preferences through untouched', () => {
+    expect(buildAskContext(base).promptPrefs).toBeUndefined();
+    const prefs = {
+      language: 'en',
+      detail: 'deep',
+      format: 'tldr',
+      tone: 'rigorous',
+      domain: 'systems',
+    } as const;
+    expect(buildAskContext({ ...base, promptPrefs: prefs }).promptPrefs).toStrictEqual(prefs);
+  });
+});
+
+describe('buildAskContext: recall for a long document', () => {
+  /**
+   * A 300-page book: sequential filling would keep pages 1–196 and drop the second half
+   * entirely — the exact failure the brief-and-recall layer exists to fix.
+   */
+  const longBook = (pageCount = 300): { page: number; text: string }[] =>
+    Array.from({ length: pageCount }, (_unused, index) => {
+      const page = index + 1;
+      // The question's subject lives in the second half of the book only.
+      const topic = page > 200 ? 'KZG commitment polynomial' : 'unrelated filler prose';
+      return { page, text: `${topic} ${'x'.repeat(400)}` };
+    });
+
+  const recallAsk = (
+    overrides: Partial<Parameters<typeof buildAskContext>[0]> = {},
+  ): AiAskRequest =>
+    buildAskContext({
+      paperId: 'paper-1',
+      title: 'A Long Book',
+      pdfSha256: 'a'.repeat(64),
+      page: 9,
+      pageText: 'CURRENT PAGE',
+      mode: 'ask',
+      question: 'KZG commitment 在后半本书是怎么定义的？',
+      documentPages: longBook(),
+      ...overrides,
+    });
+
+  it('recalls question-relevant pages from the second half instead of dropping them', () => {
+    const request = recallAsk();
+    expect(request.scope).toBe('document');
+    expect(request.document?.truncated).toBe(true);
+    const pages = request.passages
+      .filter((passage) => passage.id.startsWith('p'))
+      .map((passage) => passage.page);
+    // Pages past 200 carry the topic and must be present.
+    expect(pages.some((page) => page > 200)).toBe(true);
+    // The recalled slice is bounded.
+    expect(request.document?.recallPages).toBeLessThanOrEqual(RECALL_MAX_PAGES);
+  });
+
+  it('always keeps the pages around the reader’s current page', () => {
+    const request = recallAsk();
+    const pages = request.passages
+      .filter((passage) => passage.id.startsWith('p'))
+      .map((passage) => passage.page);
+    for (let offset = -RECALL_RADIUS; offset <= RECALL_RADIUS; offset += 1) {
+      const nearby = 9 + offset;
+      if (nearby === 9) continue; // The current page is the primary passage, not a 'p' entry.
+      expect(pages).toContain(nearby);
+    }
+    expect(request.document?.neighborhoodPages).toBeGreaterThanOrEqual(2 * RECALL_RADIUS);
+  });
+
+  it('describes the recalled composition in the reader’s terms', () => {
+    const line = describeContext(recallAsk());
+    expect(line).toContain('局部第 9 页及相邻');
+    expect(line).toContain('相关召回');
+    expect(line).toContain('合计');
+  });
+
+  it('keeps the sequential behaviour when the question matches nothing', () => {
+    const request = recallAsk({ question: '完全不相关的问题措辞' });
+    const pages = request.passages
+      .filter((passage) => passage.id.startsWith('p'))
+      .map((passage) => passage.page);
+    // No page scores, so the request degrades to neighborhood + sequential fill.
+    expect(request.document?.recallPages ?? 0).toBe(0);
+    expect(pages.filter((page) => page > 200)).toHaveLength(0);
+  });
+
+  it('never recalls when the whole document already fits', () => {
+    const request = buildAskContext({
+      paperId: 'p',
+      title: 'T',
+      pdfSha256: 'a'.repeat(64),
+      page: 3,
+      pageText: 'CURRENT PAGE',
+      mode: 'ask',
+      question: 'KZG commitment polynomial',
+      documentPages: [
+        { page: 1, text: 'KZG commitment polynomial' },
+        { page: 2, text: 'filler' },
+        { page: 3, text: 'CURRENT PAGE' },
+      ],
+    });
+    expect(request.document?.truncated).toBe(false);
+    expect(request.document?.recallPages).toBeUndefined();
+  });
+});
+
+describe('extractQueryTerms', () => {
+  it('keeps letter and number runs of two characters or more', () => {
+    expect(extractQueryTerms('KZG commitment 在第 12 章')).toEqual([
+      'kzg',
+      'commitment',
+      '在第',
+      '12',
+    ]);
+  });
+
+  it('returns nothing for a question without usable terms', () => {
+    expect(extractQueryTerms('？？')).toEqual([]);
+    expect(extractQueryTerms('')).toEqual([]);
   });
 });
 

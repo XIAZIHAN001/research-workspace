@@ -121,11 +121,7 @@ function SearchBody({ source, onClose, onOpenPaper, onOpenConcept }: SearchBodyP
       </div>
 
       <div className="global-search-results">
-        {query.trim() === '' ? (
-          <p className="global-search-hint">
-            输入关键词，检索论文元数据、笔记与注释、概念和知识证据。
-          </p>
-        ) : flat.length === 0 ? (
+        {query.trim() === '' ? null : flat.length === 0 ? (
           <p className="global-search-hint">没有找到匹配的内容。</p>
         ) : (
           groups.map((group) => (

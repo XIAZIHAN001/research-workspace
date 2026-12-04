@@ -2,6 +2,7 @@ import { FileUp, Library, Pencil, SquareArrowOutUpRight, Unlink } from 'lucide-r
 import type { Annotation } from '../../domain/annotation';
 import type { Paper } from '../../domain/papers';
 import type { Project } from '../../domain/project';
+import { desktopDragRegion, isMacDesktop } from '../../services/desktop/platform';
 import { KnowledgeView } from '../knowledge/KnowledgeView';
 import type { KnowledgeApi } from '../knowledge/useKnowledgeApi';
 import { PaperRow } from '../papers/PaperRow';
@@ -70,11 +71,17 @@ export function ProjectView({
     .filter((paper): paper is Paper => paper !== undefined);
 
   return (
-    <article className="project" aria-labelledby="project-title">
+    <article
+      className="project"
+      aria-labelledby="project-title"
+      /* macOS：页面空白带也是拖动区（'true' 只作用于 article 本体的 padding/空隙）。 */
+      data-tauri-drag-region={isMacDesktop() ? 'true' : undefined}
+    >
       <h1
         id="project-title"
         className="project-title"
         data-long={Array.from(project.name).length > LONG_TITLE}
+        data-tauri-drag-region={desktopDragRegion()}
       >
         {project.name}
       </h1>
@@ -180,9 +187,7 @@ export function ProjectView({
               </button>
             </div>
             {related.length === 0 ? (
-              <p className="project-note">
-                还没有关联论文。可以从论文库关联已有的论文，或者导入一份新的 PDF。
-              </p>
+              <p className="project-note">暂无关联论文</p>
             ) : (
               <ul className="paper-list">
                 {related.map((paper) => (

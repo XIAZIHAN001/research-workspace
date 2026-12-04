@@ -1555,10 +1555,30 @@ fn focus_main_window(app: &AppHandle) {
     }
 }
 
+#[cfg(target_os = "windows")]
+#[tauri::command]
+fn set_windows_acrylic_theme(
+    window: tauri::WebviewWindow,
+    theme: tauri::Theme,
+    follows_system: bool,
+) -> bool {
+    // Windows 11 的 DWM Acrylic 使用窗口主题。旧版 Windows 则使用显式的颜色。
+    // 系统档释放窗口主题覆盖，让 WebView2 继续收到系统主题变更。
+    if window.set_theme((!follows_system).then_some(theme)).is_err() {
+        return false;
+    }
+    let tint = if theme == tauri::Theme::Dark {
+        (32, 32, 32, 125)
+    } else {
+        (243, 243, 243, 125)
+    };
+    window_vibrancy::apply_acrylic(&window, Some(tint)).is_ok()
+}
+
 fn main() {
     let manager = AiManager::new();
 
-    let app = tauri::Builder::default()
+    let mut app_builder = tauri::Builder::default()
         // The single-instance guard must be the first plugin: it needs to decide whether this
         // process is allowed to continue before any window or sidecar is created. It keys on
         // the bundle identifier, so the dev build (com.researchworkspace.desktop.dev) is a
@@ -1577,7 +1597,9 @@ fn main() {
             get_ai_settings,
             update_ai_settings,
             list_ai_models,
-            restart_ai_service
+            restart_ai_service,
+            #[cfg(target_os = "windows")]
+            set_windows_acrylic_theme,
         ])
         .setup(|app| {
             let data_dir = app.path().app_local_data_dir()?;
@@ -1592,19 +1614,79 @@ fn main() {
                 runtime.settings = settings;
             }
 
+            // macOS 适配：全屏时页面标题栏收起，把侧栏开关放进系统菜单栏的 View 菜单。
+            // 只追加一项，默认菜单的 Cmd+C/V/Q 等仍然保留。
+            #[cfg(target_os = "macos")]
+            {
+                let menu = match app.menu() {
+                    Some(menu) => Some(menu),
+                    None => tauri::menu::Menu::default(app.handle()).ok(),
+                };
+                if let Some(menu) = menu {
+                    if let Ok(items) = menu.items() {
+                        for item in items {
+                            if let tauri::menu::MenuItemKind::Submenu(submenu) = item {
+                                if submenu.text().ok().as_deref() == Some("View") {
+                                    if let Ok(separator) =
+                                        tauri::menu::PredefinedMenuItem::separator(app.handle())
+                                    {
+                                        let _ = submenu.append(&separator);
+                                    }
+                                    if let Ok(toggle) = tauri::menu::MenuItem::with_id(
+                                        app.handle(),
+                                        "toggle-sidebar",
+                                        "显示/隐藏侧栏",
+                                        true,
+                                        None::<&str>,
+                                    ) {
+                                        let _ = submenu.append(&toggle);
+                                    }
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    let _ = app.set_menu(menu);
+                }
+            }
+
             let mut builder = tauri::WebviewWindowBuilder::new(
                 app,
                 "main",
                 tauri::WebviewUrl::App("index.html".into()),
             )
             .title("Research Workspace")
-            // No native title bar: the page draws its own strip with the window controls
-            // (see `WindowBar.tsx`). Resizing and window dragging still work — Tao hit-tests
-            // the undecorated frame, and the strip is a drag region.
+            // macOS 适配：macOS 走系统原生标题栏（Overlay），保留原生红黄绿与圆角，
+            // 页面只负责画拖动条；其余平台仍关掉原生标题栏、由页面自绘窗口按钮
+            // （见 `WindowBar.tsx`）。缩放与拖动仍然可用——tao 会对无边框窗口做命中测试，
+            // 拖动条本身也是 drag region。
             .decorations(false)
-            .inner_size(1280.0, 860.0)
-            .min_inner_size(960.0, 640.0)
+            .inner_size(1200.0, 760.0)
+            .min_inner_size(860.0, 580.0)
             .center();
+
+            #[cfg(target_os = "macos")]
+            {
+                // macOS 适配：内容延伸到标题栏之下（Overlay），隐藏标题文字，并把红黄绿
+                // 对齐到 44px 工具栏的垂直中心。16/22 按实际截图微调。
+                //
+                // 透明窗口 + 原生 Sidebar 材质：材质铺在 WebView 底下整窗生效，页面里
+                // 只有左侧栏（及阅读器工具栏的薄纱）是半透明的，其余区域全部画实底，
+                // 所以壁纸只从侧栏透出——正文与论文页绝不透底。材质跟随窗口激活状态
+                // 与 NSAppearance（亮/暗由 setTheme 同步），系统层自动变色。
+                builder = builder
+                    .decorations(true)
+                    .title_bar_style(tauri::TitleBarStyle::Overlay)
+                    .hidden_title(true)
+                    .traffic_light_position(tauri::LogicalPosition::new(16.0, 22.0))
+                    .transparent(true)
+                    .effects(
+                        tauri::window::EffectsBuilder::new()
+                            .effect(tauri::window::Effect::Sidebar)
+                            .state(tauri::window::EffectState::FollowsWindowActiveState)
+                            .build(),
+                    );
+            }
 
             // Pin WebView2's user data (LocalStorage, IndexedDB, cache) to a stable path
             // under the application identifier. Without this the folder would follow the
@@ -1613,7 +1695,19 @@ fn main() {
             {
                 let webview_data = data_dir.join("webview");
                 std::fs::create_dir_all(&webview_data)?;
-                builder = builder.data_directory(webview_data);
+                builder = builder.data_directory(webview_data).transparent(true);
+            }
+
+            // macOS 适配：WKWebView 在没有下载处理器时会取消 `<a download>`（wry 的
+            // navigation_policy 对 shouldPerformDownload 返回 Cancel），导出会静默失败。
+            // 只放行页面自己用 createObjectURL 生成的 blob: 地址，其余一律拒绝，
+            // 保持 main.rs 头部"只启动 sidecar"的最小权限边界。
+            #[cfg(target_os = "macos")]
+            {
+                builder = builder.on_download(|_webview, event| match event {
+                    tauri::webview::DownloadEvent::Requested { url, .. } => url.scheme() == "blob",
+                    _ => true,
+                });
             }
 
             builder.build()?;
@@ -1623,7 +1717,29 @@ fn main() {
             let _operation = manager.1.lock().expect("AI operation lock poisoned");
             start_service(&handle, &manager);
             Ok(())
-        })
+        });
+
+    // macOS 适配：红色关闭按钮与 Cmd+W 只隐藏窗口，Cmd+Q 才退出应用（D2）。
+    // 隐藏后 sidecar 继续运行，点 Dock 图标由下面的 RunEvent::Reopen 恢复窗口。
+    #[cfg(target_os = "macos")]
+    {
+        app_builder = app_builder.on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        });
+        // 系统菜单栏的“显示/隐藏侧栏”只负责转发，状态由前端统一维护。
+        app_builder = app_builder.on_menu_event(|app, event| {
+            if event.id().as_ref() == "toggle-sidebar" {
+                let _ = app.emit("rw:toggle-sidebar", ());
+            }
+        });
+    }
+
+    let app = app_builder
         .build(tauri::generate_context!())
         .expect("failed to build the Research Workspace desktop application");
 
@@ -1631,6 +1747,17 @@ fn main() {
         if let RunEvent::Exit = event {
             if let Some(manager) = handle.try_state::<AiManager>() {
                 manager.shutdown();
+            }
+        }
+        // macOS 适配：点 Dock 图标时，若没有可见窗口，复用现有的 focus_main_window。
+        #[cfg(target_os = "macos")]
+        if let RunEvent::Reopen {
+            has_visible_windows,
+            ..
+        } = event
+        {
+            if !has_visible_windows {
+                focus_main_window(handle);
             }
         }
     });

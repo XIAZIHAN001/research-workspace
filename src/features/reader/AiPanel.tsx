@@ -1,25 +1,34 @@
 import {
+  AlignLeft,
+  ArrowUp,
   BookOpenCheck,
+  Brain,
   Check,
+  ChevronDown,
   Copy,
-  SendHorizontal,
+  Lightbulb,
+  Library,
+  Loader2,
   Sparkles,
   TriangleAlert,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type SubmitEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { describeContext, PASSAGE_IDS } from '../../services/ai/context';
-import { mathIn, segmentAnswer } from '../../services/ai/render';
+import { segmentAnswer } from '../../services/ai/render';
 import {
   AI_MODE_LABEL,
   type AiAnswer,
   type AiCitation,
   type AiHealth,
+  type AiPromptDetail,
+  type AiReasoningEffort,
 } from '../../services/ai/types';
 import { providerDisplayLabel } from '../ai/providerLabel';
 import { AiMath } from './AiMath';
 import { prefersReducedMotion, useAnswerReveal } from './useAnswerReveal';
 import type { AiSession, AiTurn } from './useAiReading';
+import type { BriefProgress } from './useKnowledgeBrief';
 
 /** The passages that restate what the reader is looking at; document pages are the rest. */
 const PRIMARY_PASSAGE_IDS: readonly string[] = Object.values(PASSAGE_IDS);
@@ -49,9 +58,213 @@ interface AiPanelProps {
    * paper" are different promises. Optional so an embedder without extraction still renders.
    */
   documentReady?: boolean;
+  /**
+   * The paper's knowledge brief, when one has been generated.
+   *
+   * `fresh` is false when the PDF was replaced after the brief was written; a stale brief is
+   * never sent, and the row says so instead of pretending the background is current.
+   */
+  brief?: { fresh: boolean; createdAt: number };
+  /** The generation run's progress; present whenever the reader can generate or update. */
+  briefProgress?: BriefProgress;
+  /** False while the paper's text is still being extracted, so generation cannot start yet. */
+  briefStartable?: boolean;
+  /** True on an online provider, so the row can say the run costs money before it starts. */
+  briefOnline?: boolean;
+  onGenerateBrief?: () => void;
+  onCancelBrief?: () => void;
+  /**
+   * 「补前置知识」开关：开启后回答前先用 2–4 句补全论文默认读者懂、但正文未展开的
+   * 领域前置概念。默认关闭，行为与旧契约一致；偏好由父层持久化。
+   */
+  includePrerequisites?: boolean;
+  onTogglePrerequisites?: () => void;
+  /**
+   * 「思考程度」档位：undefined 表示跟随服务自己的配置。仅在服务声明了思考模式时
+   * 显示切换；档位与默认值都来自服务的 health。
+   */
+  reasoningEffort?: AiReasoningEffort;
+  onReasoningEffort?: (next: AiReasoningEffort | undefined) => void;
+  /**
+   * 本会话生效的详细程度（面板快捷切换的临时覆盖，或全局偏好）。undefined 表示跟随服务默认。
+   */
+  detail?: AiPromptDetail;
+  onDetailChange?: (next: AiPromptDetail) => void;
 }
 
 const MAX_QUESTION = 1000;
+
+/** 详细程度档位：菜单选项与触发器共用一套文案。 */
+const DETAIL_OPTIONS: readonly { value: AiPromptDetail; label: string; title: string }[] = [
+  { value: 'brief', label: '极简', title: '速览：直给核心结论，每个要点 1–2 句' },
+  { value: 'standard', label: '标准', title: '标准精读：结构完整，详略得当' },
+  { value: 'deep', label: '深度', title: '深度拆解：展开原理推导、隐含前提与设计权衡' },
+];
+
+/**
+ * Composer 操作栏里的一个胶囊下拉。
+ *
+ * 触发器标明它调节的是什么（`name`，如「思考」「详细」）与当前取值；菜单向上弹出
+ * （Composer 在面板最底部，向下弹会被视口裁掉），点击外部或 Esc 关闭。
+ * 档位文案由调用方传入——思考档位直接展示提供方 API 的原生取值，不做转译。
+ */
+function ComposerMenu({
+  icon,
+  name,
+  ariaLabel,
+  options,
+  activeValue,
+  onSelect,
+}: {
+  icon: ReactNode;
+  /** 触发器上标出的调节项名称，如「思考」「详细」。 */
+  name: string;
+  ariaLabel: string;
+  options: readonly { value: string; label: string; title?: string }[];
+  activeValue: string | null;
+  onSelect: (value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement | null>(null);
+  const active = options.find((option) => option.value === activeValue);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (event: PointerEvent): void => {
+      if (root.current !== null && !root.current.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  return (
+    <div className="ai-menu-anchor" ref={root}>
+      <button
+        type="button"
+        className="ai-composer-trigger"
+        aria-label={ariaLabel}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title={`${ariaLabel}：当前 ${active?.label ?? '—'}`}
+        onClick={() => {
+          setOpen(!open);
+        }}
+      >
+        {icon}
+        <span className="ai-composer-trigger-name">{name}</span>
+        <span className="ai-composer-trigger-value">{active?.label ?? '—'}</span>
+        <ChevronDown size={11} aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="ai-composer-menu" role="menu" aria-label={ariaLabel}>
+          {options.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="menuitemradio"
+              aria-checked={option.value === activeValue}
+              title={option.title}
+              onClick={() => {
+                onSelect(option.value);
+                setOpen(false);
+              }}
+            >
+              <span>{option.label}</span>
+              {option.value === activeValue && <Check size={13} aria-hidden="true" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The one-row status of the paper's knowledge brief.
+ *
+ * Every state is one quiet line with one action: nothing generated says so and offers to
+ * generate; a run in flight shows the block counter and offers to cancel; a finished brief
+ * shows its date and offers to update. A stale brief (the PDF was replaced) is labelled as
+ * such — the row never presents out-of-date context as current.
+ */
+function BriefRow({
+  brief,
+  progress,
+  startable,
+  online,
+  onGenerate,
+  onCancel,
+}: {
+  brief?: { fresh: boolean; createdAt: number };
+  progress?: BriefProgress;
+  startable: boolean;
+  online: boolean;
+  onGenerate?: () => void;
+  onCancel?: () => void;
+}) {
+  if (onGenerate === undefined) return null;
+  const running = progress?.phase === 'running';
+
+  const { status, action } = ((): { status: string; action: string | null } => {
+    if (running) {
+      return {
+        status: `正在生成 ${String(progress?.done ?? 0)}/${String(progress?.total ?? 0)}`,
+        action: '取消',
+      };
+    }
+    if (brief !== undefined && brief.fresh) {
+      return {
+        status: `已生成 ${new Date(brief.createdAt).toLocaleDateString('zh-Hans-CN')}`,
+        action: '更新',
+      };
+    }
+    if (brief !== undefined) {
+      return { status: 'PDF 已更换，背景需要重新生成', action: '重新生成' };
+    }
+    return startable
+      ? { status: '未生成', action: '生成' }
+      : { status: '等待论文文字提取…', action: null };
+  })();
+
+  const hint = !online
+    ? '本地模拟，不产生费用'
+    : running
+      ? '在线生成中，可能产生费用'
+      : '在线生成，可能产生费用';
+
+  return (
+    <div className="ai-brief" data-state={running ? 'running' : 'idle'}>
+      <Library size={13} aria-hidden="true" />
+      <span className="ai-brief-status">{status}</span>
+      <span className="ai-brief-hint">{hint}</span>
+      {action !== null && (
+        <button
+          type="button"
+          className="btn btn-quiet"
+          onClick={() => {
+            if (running) onCancel?.();
+            else onGenerate();
+          }}
+        >
+          {running && <Loader2 size={12} className="spin" aria-hidden="true" />}
+          {action}
+        </button>
+      )}
+      {progress?.phase === 'error' && progress.notice !== null && (
+        <p className="ai-brief-error" role="alert">
+          {progress.notice}
+        </p>
+      )}
+    </div>
+  );
+}
 
 /**
  * The openers offered before a conversation exists.
@@ -113,7 +326,14 @@ function AnswerBody({
               if (piece.kind === 'math') {
                 return <AiMath key={position} latex={piece.latex} display={piece.display} />;
               }
-              if (piece.kind === 'text') return <span key={position}>{piece.text}</span>;
+              if (piece.kind === 'text') {
+                // 模型的 `**加粗**` 强调渲染为 <strong>；普通文本保持 span。
+                return piece.bold === true ? (
+                  <strong key={position}>{piece.text}</strong>
+                ) : (
+                  <span key={position}>{piece.text}</span>
+                );
+              }
               return (
                 <button
                   key={position}
@@ -124,7 +344,9 @@ function AnswerBody({
                     onJump(piece.citation);
                   }}
                 >
-                  [{piece.citation.n}] 第 {piece.citation.page} 页
+                  {/* 只有编号：正文里「[11] 第 12 页」一整枚徽章会把句子割得七零八落，
+                      也经常在自己内部换行。页码在提示框与下方引用列表里。 */}
+                  [{piece.citation.n}]
                 </button>
               );
             })}
@@ -236,7 +458,6 @@ function AnswerSurface({
  * the PDF.
  */
 function AnswerStatusNotes({ answer }: { answer: AiAnswer }) {
-  const hasMath = mathIn(answer.answer).length > 0;
   return (
     <>
       {answer.status === 'incomplete' && (
@@ -249,12 +470,6 @@ function AnswerStatusNotes({ answer }: { answer: AiAnswer }) {
         <p className="ai-warn">
           <TriangleAlert size={13} aria-hidden="true" />
           这次模型没有给出引用块，所以没有可校验的引用；回答正文照常显示。
-        </p>
-      )}
-      {hasMath && (
-        <p className="ai-caveat">
-          回答里的公式是模型自己排版的 LaTeX，不是从 PDF
-          里提取出来的原文；它和引用一样，只是模型的说法。
         </p>
       )}
     </>
@@ -375,7 +590,6 @@ function ThinkingChain({ onCancel }: { onCancel: () => void }) {
         <span className="ai-thinking-track" aria-hidden="true">
           <i style={{ width: `${((stage + 1) / THINKING_STAGES.length) * 100}%` }} />
         </span>
-        <p className="ai-thinking-note">答案返回后会逐字显示，可随时取消。</p>
       </div>
       <button type="button" className="btn btn-quiet" onClick={onCancel}>
         取消
@@ -388,7 +602,6 @@ export function AiPanel({
   session,
   busy,
   health,
-  currentPage,
   onAskAboutPage,
   onFollowUp,
   onRetry,
@@ -398,7 +611,18 @@ export function AiPanel({
   onSaveNote,
   onJumpToCitation,
   onClose,
-  documentReady = false,
+  brief,
+  briefProgress,
+  briefStartable = false,
+  briefOnline = false,
+  onGenerateBrief,
+  onCancelBrief,
+  includePrerequisites = false,
+  onTogglePrerequisites,
+  reasoningEffort,
+  onReasoningEffort,
+  detail,
+  onDetailChange,
 }: AiPanelProps) {
   const [question, setQuestion] = useState('');
   const [showRange, setShowRange] = useState(false);
@@ -463,8 +687,16 @@ export function AiPanel({
     bottom.current?.scrollIntoView({ block: 'end' });
   }, [session?.turns.length, busy]);
 
-  const submit = (event: SubmitEvent<HTMLFormElement>): void => {
-    event.preventDefault();
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  // 一到四行自动撑高：每次内容变化先放回 auto 再量 scrollHeight，封顶后交给滚动。
+  useEffect(() => {
+    const area = inputRef.current;
+    if (area === null) return;
+    area.style.height = 'auto';
+    area.style.height = `${String(Math.min(area.scrollHeight, 92))}px`;
+  }, [question]);
+
+  const submitQuestion = (): void => {
     const trimmed = question.trim();
     // With no conversation yet, the first question is about the page — the assistant is not
     // something the reader has to unlock by selecting text first.
@@ -478,23 +710,33 @@ export function AiPanel({
   const QUICK = OPENERS;
 
   const providerNote =
+    health === null ? '未连接' : health.online ? `在线 · ${health.model}` : '本地模拟';
+  const providerDetail =
     health === null
       ? '还没有连上本地 AI 服务（npm run ai:serve）。'
       : health.online
         ? `在线模式：${health.model}${health.reasoning === null ? '' : ` · ${health.reasoning}`}，会调用在线模型，可能产生费用。`
         : '本地模拟：不会发起任何在线调用。';
 
+  // 思考程度只在服务真的有思考模式时出现；档位列表与服务默认值都来自 health。
+  const effortOptions =
+    health?.reasoning != null && onReasoningEffort !== undefined
+      ? (health.reasoningEfforts ?? ['none', 'low', 'high', 'max'])
+      : null;
+  const activeEffort = reasoningEffort ?? health?.reasoningEffort ?? null;
+
   return (
     <aside className="ai-panel" aria-label="AI 精读助手">
+      {/* 顶部单行：左侧状态点与模型名，右侧清空/关闭。面板标签条上已有「AI 助手」，
+          面板内不再重复一个二级标题。 */}
       <div className="ai-head">
-        <h2>
-          <Sparkles size={15} aria-hidden="true" />
-          AI 精读助手
-        </h2>
+        <p className="ai-provider" data-online={health?.online === true} title={providerDetail}>
+          {providerNote}
+        </p>
         <div className="ai-head-actions">
           {session !== null && (
-            <button type="button" className="btn btn-quiet" onClick={onClear}>
-              清空对话
+            <button type="button" className="ai-head-clear" onClick={onClear}>
+              清空
             </button>
           )}
           <button type="button" className="icon-btn" aria-label="关闭 AI 面板" onClick={onClose}>
@@ -503,20 +745,17 @@ export function AiPanel({
         </div>
       </div>
 
-      <p className="ai-provider" data-online={health?.online === true}>
-        {providerNote}
-      </p>
+      <BriefRow
+        brief={brief}
+        progress={briefProgress}
+        startable={briefStartable}
+        online={briefOnline}
+        onGenerate={onGenerateBrief}
+        onCancel={onCancelBrief}
+      />
 
       {session === null ? (
         <div className="ai-scroll">
-          <div className="ai-empty">
-            <p>可以直接问这一页的任何问题。在原文里选中一段再提问，回答就能精确回到那段文字。</p>
-            <p className="ai-hint">
-              {documentReady
-                ? '提问时会先带上已提取的整篇论文正文，回答里的引用会标出页码；对话不会保存。'
-                : `现在只会带上第 ${String(currentPage)} 页的正文，不会保存对话记录。`}
-            </p>
-          </div>
           <div className="ai-quick" role="group" aria-label="可以这样问">
             {QUICK.map((entry) => (
               <button
@@ -593,15 +832,17 @@ export function AiPanel({
                   .map((passage) => (
                     <div key={passage.id} className="ai-range-part">
                       <span className="ai-range-label">
-                        {passage.id === PASSAGE_IDS.selection
-                          ? '选中的原文'
-                          : passage.id === PASSAGE_IDS.page
-                            ? '这一页的原文'
-                            : passage.id === PASSAGE_IDS.before
-                              ? '同页上文'
-                              : passage.id === PASSAGE_IDS.after
-                                ? '同页下文'
-                                : `第 ${String(passage.page)} 页`}
+                        {passage.id === PASSAGE_IDS.brief
+                          ? '全文知识背景'
+                          : passage.id === PASSAGE_IDS.selection
+                            ? '选中的原文'
+                            : passage.id === PASSAGE_IDS.page
+                              ? '这一页的原文'
+                              : passage.id === PASSAGE_IDS.before
+                                ? '同页上文'
+                                : passage.id === PASSAGE_IDS.after
+                                  ? '同页下文'
+                                  : `第 ${String(passage.page)} 页`}
                       </span>
                       <p>{passage.text}</p>
                     </div>
@@ -755,11 +996,6 @@ export function AiPanel({
                             </li>
                           ))}
                         </ul>
-                        {/* Saying exactly what was checked, because "verified" is easy to over-read. */}
-                        <p className="ai-caveat">
-                          以上引用已核对：引文确实逐字来自本次发送给模型的原文。
-                          引文是否支持这里的结论、以及结论本身是否正确，不在这道校验的范围内。
-                        </p>
                       </>
                     )}
                   </>
@@ -782,31 +1018,88 @@ export function AiPanel({
         </div>
       )}
 
-      <form className="ai-ask" onSubmit={submit}>
-        <label>
-          <span className="sr-only">继续提问</span>
-          <input
-            type="text"
-            value={question}
-            maxLength={MAX_QUESTION}
-            disabled={busy}
-            placeholder={
-              session === null
-                ? '就这一页提个问题…'
-                : session.source.anchor === null
-                  ? '就这一页继续追问…'
-                  : '就这段原文继续追问…'
+      {/* 一体式 Composer：上半是无边框输入域（Enter 提问、Shift+Enter 换行），
+          下半是单行紧凑操作栏——左侧思考/详细/前置，右侧圆形发送。 */}
+      <div className="ai-composer">
+        <textarea
+          ref={inputRef}
+          className="ai-composer-input"
+          value={question}
+          rows={1}
+          maxLength={MAX_QUESTION}
+          disabled={busy}
+          aria-label={session === null ? '就这一页提问' : '继续追问'}
+          placeholder={
+            session === null
+              ? '就这一页提个问题…'
+              : session.source.anchor === null
+                ? '就这一页继续追问…'
+                : '就这段原文继续追问…'
+          }
+          onChange={(event) => {
+            setQuestion(event.target.value);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              submitQuestion();
             }
-            onChange={(event) => {
-              setQuestion(event.target.value);
-            }}
-          />
-        </label>
-        <button type="submit" className="btn btn-primary" disabled={busy || question.trim() === ''}>
-          <SendHorizontal size={14} aria-hidden="true" />
-          提问
-        </button>
-      </form>
+          }}
+        />
+        <div className="ai-composer-bar">
+          <div className="ai-composer-tools">
+            {effortOptions !== null && onReasoningEffort !== undefined && (
+              <ComposerMenu
+                ariaLabel="思考强度"
+                name="思考"
+                icon={<Brain size={13} aria-hidden="true" />}
+                options={effortOptions.map((value) => ({ value, label: value }))}
+                activeValue={activeEffort}
+                onSelect={(value) => {
+                  onReasoningEffort(value as AiReasoningEffort);
+                }}
+              />
+            )}
+            {onDetailChange !== undefined && (
+              <ComposerMenu
+                ariaLabel="详细程度"
+                name="详细"
+                icon={<AlignLeft size={13} aria-hidden="true" />}
+                options={DETAIL_OPTIONS.map(({ value, label, title }) => ({
+                  value,
+                  label,
+                  title,
+                }))}
+                activeValue={detail ?? null}
+                onSelect={(value) => {
+                  onDetailChange(value as AiPromptDetail);
+                }}
+              />
+            )}
+            {onTogglePrerequisites !== undefined && (
+              <button
+                type="button"
+                className="ai-composer-chip"
+                aria-pressed={includePrerequisites}
+                title="补前置知识：开启后先简明补充论文未展开的领域前置概念"
+                onClick={onTogglePrerequisites}
+              >
+                <Lightbulb size={13} aria-hidden="true" />
+                前置
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            className="ai-composer-send"
+            aria-label="提问"
+            disabled={busy || question.trim() === ''}
+            onClick={submitQuestion}
+          >
+            <ArrowUp size={15} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
     </aside>
   );
 }

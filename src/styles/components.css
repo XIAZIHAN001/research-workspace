@@ -82,7 +82,7 @@
   background: transparent;
   box-shadow: none;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--fs-13);
 }
 
 .btn-quiet:hover,
@@ -203,7 +203,7 @@
  */
 :is(.home-empty, .group-empty, .knowledge-empty, .library-empty) {
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--fs-13);
   line-height: 1.65;
 }
 
@@ -319,7 +319,7 @@ button.row-main:active {
 .row-meta {
   flex: none;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 400;
 }
 
@@ -413,48 +413,6 @@ button.row-main:active {
   background: var(--accent);
 }
 
-/* The profile chip sits at the bottom-left, as in the desktop shells this app lives beside. */
-.sidebar-user {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px 10px;
-  border-top: 1px solid var(--ring);
-  background: var(--foot-tint);
-}
-
-.sidebar-user .avatar-block[data-compact='true'] {
-  flex-wrap: wrap;
-  gap: 2px;
-}
-
-.sidebar-user .avatar-block[data-compact='true'] .avatar-ring {
-  width: 34px;
-  height: 34px;
-  padding: 2px;
-}
-
-.sidebar-user .avatar-block[data-compact='true']::before {
-  top: -8px;
-  width: 56px;
-  height: 56px;
-}
-
-.sidebar-user .avatar-block[data-compact='true'] .avatar-hint {
-  display: none;
-}
-
-.sidebar-user .avatar-block .hint {
-  flex-basis: 100%;
-  font-size: 12px;
-}
-
-.sidebar-user__label {
-  color: var(--text-2);
-  font-size: 12.5px;
-}
-
 /*
  * Dark level: one slider, 0 (deep grey) to 100 (pure black). The filled part of the track uses
  * the primary text colour, so it is black on the light theme and white on the dark one. The
@@ -466,7 +424,7 @@ button.row-main:active {
   align-items: center;
   gap: 7px;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--fs-11);
   line-height: 1.2;
 }
 
@@ -627,7 +585,7 @@ button.row-main:active {
 }
 
 .segmented--text .seg {
-  font-size: 12px;
+  font-size: var(--fs-12);
   white-space: nowrap;
 }
 
@@ -730,7 +688,7 @@ button.row-main:active {
 
 .field-label {
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--fs-13);
 }
 
 /*
@@ -819,7 +777,7 @@ button.row-main:active {
 .file-drop-title {
   overflow: hidden;
   color: var(--text);
-  font-size: 13.5px;
+  font-size: var(--fs-body);
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -827,7 +785,7 @@ button.row-main:active {
 
 .file-drop-hint {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 /*
@@ -883,7 +841,7 @@ button.row-main:active {
 
 .hint {
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--fs-13);
   overflow-wrap: anywhere;
 }
 
@@ -910,10 +868,6 @@ button.row-main:active {
   align-items: center;
   justify-content: space-between;
   gap: 14px 20px;
-}
-
-.home-greeting {
-  min-width: 0;
 }
 
 .home-actions {
@@ -980,7 +934,7 @@ button.row-main:active {
 
 .avatar-block[data-compact='true'] .avatar-hint {
   padding: 10px 0 3px;
-  font-size: 10px;
+  font-size: var(--fs-10);
 }
 
 .avatar-block[data-compact='true'] .avatar-hint svg {
@@ -1052,7 +1006,7 @@ button.row-main:active {
   padding: 16px 0 9px;
   background: linear-gradient(transparent, rgb(0 0 0 / 0.58));
   color: #fff;
-  font-size: 12px;
+  font-size: var(--fs-12);
   opacity: 0;
   transform: translateY(6px);
   transition:
@@ -1064,39 +1018,6 @@ button.row-main:active {
 .avatar-btn:focus-visible .avatar-hint {
   opacity: 1;
   transform: none;
-}
-
-/* The h1 holds the greeting and its quieter sentence, so the pair still reads as one heading. */
-.welcome {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  max-width: min(44em, 100%);
-  animation: fade-in var(--dur) var(--ease-out) 40ms both;
-}
-
-.welcome-lead {
-  font: 600 20px/1.35 var(--font-display);
-  letter-spacing: 0.01em;
-}
-
-.welcome-body {
-  max-width: 36em;
-  color: var(--text-2);
-  font: 400 13px/1.6 var(--font-ui);
-  overflow-wrap: anywhere;
-  /* Greedy wrapping, not balance: balancing a short CJK line splits words ("今天" -> "今 / 天"). */
-  text-wrap: pretty;
-}
-
-/* A provider that answers with a sentence instead of a greeting: keep it small and in one block. */
-.welcome[data-long='true'] .welcome-lead {
-  max-width: 30em;
-  font: 500 16px/1.5 var(--font-display);
-  letter-spacing: 0.01em;
-  overflow-wrap: anywhere;
-  text-wrap: balance;
 }
 
 /*
@@ -1153,14 +1074,14 @@ button.row-main:active {
 
 .home-panel-title {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   letter-spacing: 0.02em;
 }
 
 .home-panel-count {
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1215,7 +1136,7 @@ button.row-main:active {
 
 .home-row-title {
   overflow: hidden;
-  font-size: 13.5px;
+  font-size: var(--fs-body);
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1223,7 +1144,7 @@ button.row-main:active {
 
 .home-row-meta {
   color: var(--text-3);
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1253,13 +1174,14 @@ button.row-main:active {
   flex-direction: column;
   width: min(1080px, calc(100vw - 32px));
   /* Adaptive height: a short section ends where its content ends, a long one stops at the cap
-     and scrolls inside (.settings owns the scroll). Switching tabs may resize the sheet — the
-     alternative was every short page carrying a tall block of empty space. */
+     and scrolls inside (.settings-content owns the scroll). Switching tabs may resize the sheet —
+     the alternative was every short page carrying a tall block of empty space. */
   height: auto;
   max-height: min(88vh, 900px);
   /* The sheet itself never scrolls: the title stays put and only the settings column moves. */
   overflow: hidden;
-  background: var(--color-bg-panel);
+  /* The same token the other dialogs use: one elevated sheet, no banding in dark mode. */
+  background: var(--color-bg-elevated);
 }
 
 .dialog:has(.settings) .dialog-body {
@@ -1273,13 +1195,26 @@ button.row-main:active {
 
 .dialog:has(.settings) .dialog-head {
   flex: none;
-  padding: 16px 20px 0;
+  padding: 16px 20px 12px;
+  /* The head owns the top edge now: the scroll fades that used to sit under the title spanned
+     the nav column too and let controls punch through, so a hairline does the separating. */
+  border-bottom: 1px solid var(--hairline);
 }
 
+/*
+ * The sheet itself never scrolls; the right column does. Splitting the two means the nav stays
+ * fixed without `position: sticky` tricks, and no fade pseudo-element is needed at the top edge.
+ */
 .dialog:has(.settings) .settings {
   flex: 1 1 auto;
   min-height: 0;
   padding: 12px 20px 24px;
+  overflow: hidden;
+}
+
+.dialog:has(.settings) .settings-content {
+  min-height: 0;
+  max-height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
   /*
@@ -1289,43 +1224,45 @@ button.row-main:active {
    */
   scrollbar-width: auto;
   scrollbar-color: auto;
+  scrollbar-gutter: stable;
 }
 
-.dialog:has(.settings) .settings::-webkit-scrollbar {
+.dialog:has(.settings) .settings-content::-webkit-scrollbar {
   width: 12px;
 }
 
 /* No native arrow buttons: the track and thumb are one continuous capsule. */
-.dialog:has(.settings) .settings::-webkit-scrollbar-button {
+.dialog:has(.settings) .settings-content::-webkit-scrollbar-button {
   display: none;
   width: 0;
   height: 0;
 }
 
-.dialog:has(.settings) .settings::-webkit-scrollbar-track {
+.dialog:has(.settings) .settings-content::-webkit-scrollbar-track {
   margin-block: 6px;
   border-radius: 999px;
   background: var(--row-hover);
 }
 
-.dialog:has(.settings) .settings::-webkit-scrollbar-thumb {
+.dialog:has(.settings) .settings-content::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
   border-radius: 999px;
   background-color: var(--scroll-thumb);
   background-clip: padding-box;
 }
 
-.dialog:has(.settings) .settings::-webkit-scrollbar-thumb:hover {
+.dialog:has(.settings) .settings-content::-webkit-scrollbar-thumb:hover {
   background-color: color-mix(in srgb, var(--scroll-thumb) 72%, var(--text));
 }
 
-.dialog:has(.settings) .settings::-webkit-scrollbar-corner {
+.dialog:has(.settings) .settings-content::-webkit-scrollbar-corner {
   background: transparent;
 }
 
 .settings {
   display: grid;
   grid-template-columns: 170px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 28px;
   /*
    * 866 is six pixels wider than the old 860: half of the 12px scrollbar, which used to make the
@@ -1334,15 +1271,18 @@ button.row-main:active {
    */
   width: min(866px, 100%);
   margin: 0 auto;
-  scrollbar-gutter: stable;
 }
 
+/*
+ * The nav is a fixed grid column now — the content column scrolls, so there is nothing for it
+ * to stick to. It must still be able to shrink below its content height or a short window
+ * would push the content column off the sheet.
+ */
 .settings-nav {
-  position: sticky;
-  top: 0;
   display: flex;
   flex-direction: column;
   align-self: start;
+  min-height: 0;
   gap: 2px;
 }
 
@@ -1404,7 +1344,7 @@ button.row-main:active {
 
 .settings-panel-hint {
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--fs-13);
   line-height: 1.6;
 }
 
@@ -1424,7 +1364,7 @@ button.row-main:active {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--fs-13);
   font-weight: 600;
 }
 
@@ -1441,13 +1381,13 @@ button.row-main:active {
 }
 
 .settings-row-title {
-  font-size: 13px;
+  font-size: var(--fs-13);
   font-weight: 600;
 }
 
 .settings-row-hint {
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--fs-12);
   line-height: 1.6;
 }
 
@@ -1524,13 +1464,13 @@ button.row-main:active {
 }
 
 .settings-choice__title {
-  font-size: 13px;
+  font-size: var(--fs-13);
   font-weight: 600;
 }
 
 .settings-choice__text {
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--fs-12);
   line-height: 1.5;
 }
 
@@ -1624,13 +1564,13 @@ button.row-main:active {
 .section-title {
   margin-right: auto;
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--fs-13);
   font-weight: 600;
 }
 
 .section-count {
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--fs-13);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1671,7 +1611,7 @@ button.row-main:active {
 }
 
 .paper-row-title {
-  font-size: 14px;
+  font-size: var(--fs-14);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -1689,7 +1629,7 @@ button.row-main:active {
   border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: 11px;
+  font-size: var(--fs-11);
   font-weight: 600;
 }
 
@@ -1709,7 +1649,7 @@ button.row-main:active {
   border-radius: 999px;
   background: var(--control-fill);
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--fs-11);
 }
 
 .paper-row-progress {
@@ -1717,7 +1657,7 @@ button.row-main:active {
   gap: 8px;
   align-items: center;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--fs-11);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1739,13 +1679,13 @@ button.row-main:active {
 .paper-row-meta,
 .paper-row-note {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-12);
   overflow-wrap: anywhere;
 }
 
 .paper-row-file {
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--fs-12);
   overflow-wrap: anywhere;
 }
 
@@ -1801,7 +1741,7 @@ button.row-main:active {
   background: transparent;
   color: var(--text-2);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--fs-small);
   text-align: left;
   transition: background-color var(--dur-hover) var(--ease-out);
 }
@@ -1832,7 +1772,7 @@ button.row-main:active {
 
 .row-overflow-field .input {
   height: 30px;
-  font-size: 12.5px;
+  font-size: var(--fs-small);
 }
 
 .row-overflow-confirm {
@@ -1843,7 +1783,8 @@ button.row-main:active {
 /* --- Library -------------------------------------------------------------- */
 
 .library,
-.notes-page {
+.notes-page,
+.review-page {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -1860,13 +1801,13 @@ button.row-main:active {
 
 .library-title {
   margin-right: auto;
-  font-size: 20px;
+  font-size: var(--fs-20);
   font-weight: 600;
 }
 
 .library-count {
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--fs-13);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1905,7 +1846,7 @@ button.row-main:active {
 .library-select .input {
   height: 30px;
   padding: 0 8px;
-  font-size: 12.5px;
+  font-size: var(--fs-small);
 }
 
 /* The list takes the slack, for the same reason `.home-grid` does: a three-paper library in a
@@ -1951,14 +1892,14 @@ button.row-main:active {
 .notes-group-title {
   overflow-wrap: anywhere;
   color: var(--text);
-  font-size: 14px;
+  font-size: var(--fs-14);
   font-weight: 600;
 }
 
 .notes-group-count {
   flex: none;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2035,7 +1976,7 @@ button.row-main:active {
   border-radius: var(--r-pill);
   background: var(--input-fill);
   color: var(--text-2);
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   cursor: pointer;
 }
 
@@ -2062,7 +2003,7 @@ button.row-main:active {
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
 }
 
 .note-card .note-kind {
@@ -2082,14 +2023,14 @@ button.row-main:active {
   border-left: 2px solid var(--hairline);
   overflow-wrap: anywhere;
   color: var(--text-2);
-  font-size: 12.5px;
+  font-size: var(--fs-small);
 }
 
 .note-card-body {
   display: block;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-  font-size: 13px;
+  font-size: var(--fs-13);
 }
 
 .note-card mark {
@@ -2161,7 +2102,7 @@ button.row-main:active {
   background: none;
   color: var(--text);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--fs-14);
   outline: none;
 }
 
@@ -2176,7 +2117,7 @@ button.row-main:active {
   margin: 0;
   padding: 22px 12px;
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--fs-13);
   line-height: 1.6;
   text-align: center;
 }
@@ -2187,7 +2128,7 @@ button.row-main:active {
   justify-content: space-between;
   margin: 10px 8px 4px;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--fs-11);
   font-weight: 600;
   letter-spacing: 0.04em;
 }
@@ -2247,7 +2188,7 @@ button.row-main:active {
 
 .global-search-title {
   overflow: hidden;
-  font-size: 13px;
+  font-size: var(--fs-13);
   font-weight: 550;
   line-height: 1.45;
   text-overflow: ellipsis;
@@ -2258,7 +2199,7 @@ button.row-main:active {
 .global-search-meta {
   overflow: hidden;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-12);
   line-height: 1.45;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2277,7 +2218,7 @@ button.row-main:active {
   padding: 8px 18px 12px;
   border-top: 1px solid var(--hairline);
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--fs-11);
 }
 
 /* ---- BibTeX import preview ------------------------------------------------ */
@@ -2325,7 +2266,7 @@ button.row-main:active {
 
 .bibtex-title {
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-13);
   font-weight: 500;
   overflow-wrap: anywhere;
 }
@@ -2335,14 +2276,12 @@ button.row-main:active {
   align-items: center;
   gap: 5px;
   color: var(--text-3);
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
 }
 
 /* ---- Review (spaced repetition) -------------------------------------------- */
 
 .review-page {
-  display: flex;
-  flex-direction: column;
   gap: 16px;
 }
 
@@ -2378,14 +2317,14 @@ button.row-main:active {
 
 .review-card-label {
   color: var(--text-3);
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   letter-spacing: 0.04em;
 }
 
 .review-card-name {
   margin: 0;
   color: var(--text);
-  font-size: 22px;
+  font-size: var(--fs-title);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -2400,7 +2339,7 @@ button.row-main:active {
 .review-card-summary {
   margin: 0;
   color: var(--text-2);
-  font-size: 14px;
+  font-size: var(--fs-14);
   overflow-wrap: anywhere;
 }
 
@@ -2409,13 +2348,13 @@ button.row-main:active {
   padding: 8px 12px;
   border-left: 2px solid var(--select-edge);
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--fs-13);
 }
 
 .review-card-quote footer {
   margin-top: 4px;
   color: var(--text-3);
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2475,18 +2414,18 @@ button.row-main:active {
 
 .notes-draft-head h3 {
   margin: 0;
-  font-size: 14.5px;
+  font-size: var(--fs-14-5);
 }
 
 .notes-draft-meta {
   color: var(--text-3);
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
 }
 
 .notes-draft-text {
   margin: 0;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--fs-13);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -2506,7 +2445,7 @@ button.row-main:active {
   max-height: 50vh;
   overflow: auto;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--fs-13);
 }
 
 .notes-draft-h1,
@@ -2519,16 +2458,16 @@ button.row-main:active {
 }
 
 .notes-draft-h1 {
-  font-size: 15px;
+  font-size: var(--fs-h3);
 }
 
 .notes-draft-h2 {
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 
 .notes-draft-h3,
 .notes-draft-h4 {
-  font-size: 13px;
+  font-size: var(--fs-13);
 }
 
 .notes-draft-li {
@@ -2553,6 +2492,6 @@ button.row-main:active {
   margin: 0;
   padding: 0 0 0 16px;
   color: var(--text-3);
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   list-style: square;
 }

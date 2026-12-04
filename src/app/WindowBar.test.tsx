@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WindowBar } from './WindowBar';
 
 /**
@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   toggleMaximize: vi.fn(),
   close: vi.fn(),
   isMaximized: vi.fn<() => Promise<boolean>>(),
+  isFullscreen: vi.fn<() => Promise<boolean>>(),
   onResized: vi.fn(),
 }));
 
@@ -22,21 +23,26 @@ vi.mock('@tauri-apps/api/window', () => ({
     toggleMaximize: mocks.toggleMaximize,
     close: mocks.close,
     isMaximized: mocks.isMaximized,
+    isFullscreen: mocks.isFullscreen,
     onResized: mocks.onResized,
   }),
 }));
 
 let maximized = false;
+let fullscreen = false;
 let notifyResized: (() => void) | null = null;
 
 beforeEach(() => {
   maximized = false;
+  fullscreen = false;
   notifyResized = null;
   mocks.minimize.mockClear();
   mocks.toggleMaximize.mockClear();
   mocks.close.mockClear();
   mocks.isMaximized.mockReset();
   mocks.isMaximized.mockImplementation(() => Promise.resolve(maximized));
+  mocks.isFullscreen.mockReset();
+  mocks.isFullscreen.mockImplementation(() => Promise.resolve(fullscreen));
   mocks.onResized.mockReset();
   mocks.onResized.mockImplementation((handler: () => void) => {
     notifyResized = handler;
@@ -81,5 +87,70 @@ describe('WindowBar', () => {
     maximized = false;
     notifyResized?.();
     expect(await screen.findByRole('button', { name: '最大化' })).toBeInTheDocument();
+  });
+
+  it('puts the sidebar toggle in the window bar when the sidebar is closed', async () => {
+    const user = userEvent.setup();
+    const onOpenSidebar = vi.fn();
+    render(<WindowBar sidebarOpen={false} onOpenSidebar={onOpenSidebar} />);
+
+    const expand = screen.getByRole('button', { name: '展开侧栏' });
+    expect(screen.getByRole('button', { name: '关闭窗口' })).toBeInTheDocument();
+    await user.click(expand);
+    expect(onOpenSidebar).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides the sidebar toggle while the sidebar is open', () => {
+    render(<WindowBar sidebarOpen onOpenSidebar={() => {}} />);
+    expect(screen.queryByRole('button', { name: '展开侧栏' })).not.toBeInTheDocument();
+  });
+});
+
+describe('WindowBar on macOS', () => {
+  const originalUserAgent = navigator.userAgent;
+
+  afterEach(() => {
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value: originalUserAgent,
+    });
+  });
+
+  function useMacUserAgent(): void {
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15',
+    });
+  }
+
+  it('renders only a drag strip, because the system draws the controls', () => {
+    useMacUserAgent();
+    const { container } = render(<WindowBar />);
+
+    expect(screen.queryByRole('button', { name: '最小化' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '最大化' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '关闭窗口' })).not.toBeInTheDocument();
+    expect(container.querySelector('.window-bar')).toHaveAttribute(
+      'data-tauri-drag-region',
+      'true',
+    );
+  });
+
+  it('collapses when the window enters system fullscreen', async () => {
+    useMacUserAgent();
+    fullscreen = true;
+    const { container } = render(<WindowBar />);
+    const bar = container.querySelector('.window-bar');
+
+    await waitFor(() => {
+      expect(bar).toHaveAttribute('data-fullscreen', 'true');
+    });
+
+    fullscreen = false;
+    notifyResized?.();
+    await waitFor(() => {
+      expect(bar).toHaveAttribute('data-fullscreen', 'false');
+    });
   });
 });

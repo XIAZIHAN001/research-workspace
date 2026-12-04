@@ -5,7 +5,7 @@ import { PAPER_MODE_LABEL, type PaperMode } from './paperTheme';
 const OPTIONS: readonly PaperMode[] = ['auto', 'original', 'warm', 'dark'];
 
 const HINTS: Record<PaperMode, string> = {
-  auto: '纸张随应用外观变化：浅色用暖纸，深色用深灰',
+  auto: '纸张随应用外观变化：浅色用纯白纸，深色用深灰纸',
   original: '保留 PDF 的原始颜色，不做任何处理',
   warm: '米白暖纸，适合长时间浅色阅读',
   dark: '深灰纸张配柔和浅色文字',
@@ -14,6 +14,8 @@ const HINTS: Record<PaperMode, string> = {
 interface PaperModeSwitchProps {
   pref: PaperMode;
   onChange: (mode: PaperMode) => void;
+  /** Shows the current mode's name beside the swatch; the toolbar keeps the icon-only trigger. */
+  showLabel?: boolean;
 }
 
 /**
@@ -28,7 +30,7 @@ interface PaperModeSwitchProps {
  * the paper. They are adjacent on purpose, because the two are easy to confuse and a reader who
  * wants a dark reader usually wants both.
  */
-export function PaperModeSwitch({ pref, onChange }: PaperModeSwitchProps) {
+export function PaperModeSwitch({ pref, onChange, showLabel = false }: PaperModeSwitchProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -58,17 +60,18 @@ export function PaperModeSwitch({ pref, onChange }: PaperModeSwitchProps) {
         ref={trigger}
         type="button"
         className="chip paper-modes__trigger"
+        data-label={showLabel ? 'true' : undefined}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={`${id}-menu`}
         aria-label={`纸张模式：${PAPER_MODE_LABEL[pref]}`}
-        title={HINTS[pref]}
+        title={`纸张模式：${PAPER_MODE_LABEL[pref]}。${HINTS[pref]}`}
         onClick={() => {
           setOpen((current) => !current);
         }}
       >
         <span className="paper-modes__swatch" data-mode={pref} aria-hidden="true" />
-        <span>{PAPER_MODE_LABEL[pref]}</span>
+        {showLabel && <span className="paper-modes__label">{PAPER_MODE_LABEL[pref]}</span>}
         <ChevronDown size={13} aria-hidden="true" />
       </button>
       {open && (

@@ -1,5 +1,13 @@
 import { PanelLeftOpen } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import type { CSSProperties } from 'react';
 import { CreateProjectDialog } from '../features/projects/CreateProjectDialog';
 import { ProjectView } from '../features/projects/ProjectView';
@@ -7,7 +15,6 @@ import { Sidebar } from '../features/projects/Sidebar';
 import { useProjects } from '../features/projects/useProjects';
 import { HomeView } from '../features/home/HomeView';
 import { useAvatar } from '../features/home/useAvatar';
-import { useWelcome } from '../features/home/useWelcome';
 import { useTheme } from '../features/theme/useTheme';
 import { useAppearancePrefs } from '../features/theme/useAppearancePrefs';
 import { EditPaperDialog } from '../features/papers/EditPaperDialog';
@@ -42,32 +49,32 @@ import { buildPaperReport, reportFileName } from '../domain/paperReport';
 import { downloadTextFile } from '../services/download';
 import type { AiClient } from '../features/reader/useAiReading';
 import type { PaperEdit } from '../domain/papers';
+import { normalizeTitle } from '../domain/normalize';
 import { makeId } from '../services/ids';
 import { askAi } from '../services/ai/client';
 import { isDue } from '../domain/review';
 import type { Project } from '../domain/project';
 import type { ProjectsState } from '../domain/projectsState';
-import { daysBetween } from '../domain/time';
 import { MAX_NAME_LENGTH } from '../domain/normalize';
 import type { ProjectsStore } from '../services/projectsStore';
 import { createPdfBlobStore, type PdfBlobStore } from '../services/pdfStore';
 import type { LoadIssue } from '../services/storage';
-import {
-  mockWelcomeProvider,
-  type WelcomeContext,
-  type WelcomeProvider,
-} from '../services/welcome';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { useNow } from '../ui/useNow';
 import { PROJECTS_BACKUP_KEY, PROJECTS_CORRUPT_KEY } from './config';
 import { useSidebar } from './useSidebar';
 import { useLayoutPreset } from './useLayoutPreset';
+import { shortcutBlocked, togglesSidebar, readerZoomShortcut } from './shortcuts';
+import { stepUiFont } from '../features/theme/appearancePrefs';
 import { WindowBar } from './WindowBar';
 import { isDesktopApp } from '../services/desktop/aiService';
+import { isMacOS, isWindows } from '../services/desktop/platform';
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 
 interface AppProps {
   store: ProjectsStore;
-  welcomeProvider?: WelcomeProvider;
   /** PDF storage; injected in tests, IndexedDB in the app. */
   blobs?: PdfBlobStore;
   /** Parses a PDF to validate it; injected in tests, pdf.js in the app. */
@@ -122,7 +129,6 @@ function loadIssueNotice(issue: LoadIssue): string {
 
 export function App({
   store,
-  welcomeProvider = mockWelcomeProvider,
   blobs,
   probe,
   ai,
@@ -145,6 +151,11 @@ export function App({
   const appearance = useAppearancePrefs();
   const layout = useLayoutPreset();
   const sidebar = useSidebar();
+  const toggleSidebar = sidebar.toggle;
+  const desktop = isDesktopApp();
+  const macos = desktop && isMacOS();
+  const windows = desktop && isWindows();
+  const platform = macos ? 'macos' : windows ? 'windows' : undefined;
   // The paper preference is owned here so the reader's toolbar and Settings › 阅读偏好 are
   // one state, not two that can drift apart while both are mounted.
   const paperMode = usePaperMode(theme.resolved);
@@ -199,6 +210,86 @@ export function App({
    * leaves the record untouched.
    */
   const titleRepairs = useRef(new Set<string>());
+  useLayoutEffect(() => {
+    if (platform === undefined) return;
+    const root = document.documentElement;
+    root.dataset.platform = platform;
+    return () => {
+      delete root.dataset.platform;
+      delete root.dataset.acrylic;
+    };
+  }, [platform]);
+
+  // 只有原生 Acrylic 成功启用后，窗口顶栏才允许透出系统材质。
+  useEffect(() => {
+    if (!windows) return;
+    let disposed = false;
+    const syncSurface = (enabled: boolean) => {
+      if (disposed) return;
+      const root = document.documentElement;
+      if (enabled) root.dataset.acrylic = 'true';
+      else delete root.dataset.acrylic;
+    };
+    void invoke<boolean>('set_windows_acrylic_theme', {
+      theme: theme.resolved,
+      followsSystem: theme.pref === 'system',
+    }).then(syncSurface, () => {
+      syncSurface(false);
+    });
+    return () => {
+      disposed = true;
+    };
+  }, [windows, theme.resolved, theme.pref]);
+
+  // macOS 适配：让原生窗口外观跟随应用主题（连续深浅档位只映射到 light / dark）。
+  // 红黄绿、系统菜单与原生文件选择器因此不会在浅色界面里保持深色。
+  useEffect(() => {
+    if (!macos) return;
+    void getCurrentWindow()
+      .setTheme(theme.resolved)
+      .catch(() => {
+        /* 窗口外观设置失败不影响页面主题。 */
+      });
+  }, [macos, theme.resolved]);
+
+  // macOS 适配：全屏时不再需要红绿灯安全区，侧栏顶部恢复普通行高。
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    if (!macos) return;
+    const appWindow = getCurrentWindow();
+    let mounted = true;
+    const sync = (): void => {
+      void appWindow.isFullscreen().then((value) => {
+        if (mounted) setFullscreen(value);
+      });
+    };
+    sync();
+    const pending = appWindow.onResized(sync);
+    return () => {
+      mounted = false;
+      void pending.then((unlisten) => {
+        unlisten();
+      });
+    };
+  }, [macos]);
+
+  // macOS 适配：全屏时页面标题栏收起，侧栏开关由系统菜单栏的“显示/隐藏侧栏”触发。
+  useEffect(() => {
+    if (!desktop) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listen('rw:toggle-sidebar', () => {
+      toggleSidebar();
+    }).then((stop) => {
+      if (disposed) stop();
+      else unlisten = stop;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [desktop, toggleSidebar]);
+
   useEffect(() => {
     for (const paper of Object.values(papers)) {
       const pdf = paper.pdf;
@@ -301,31 +392,11 @@ export function App({
     return count;
   }, [confirmedIds, reviewSnapshot, now]);
 
-  // `now` ticks once a minute. Only the values derived from it feed the memo, so the
-  // welcome line is requested again when the hour or the idle-day count changes, not every tick.
-  const hour = new Date(now).getHours();
-  const selectedName = selected?.name ?? null;
-  const selectedRelated = selected?.relatedPaperIds.length ?? 0;
-  const idleDays = selected === null ? 0 : daysBetween(selected.updatedAt, now);
-  const projectCount = projects.length;
-  const welcomeContext = useMemo<WelcomeContext>(
-    () => ({
-      hour,
-      projectCount,
-      current:
-        selectedName === null
-          ? null
-          : { name: selectedName, idleDays, relatedCount: selectedRelated },
-    }),
-    [hour, projectCount, selectedName, idleDays, selectedRelated],
-  );
-  const welcome = useWelcome(welcomeProvider, welcomeContext);
-
   useEffect(() => {
     if (notice === null) return;
     const timer = window.setTimeout(() => {
       setNotice(null);
-    }, 8000);
+    }, 3000);
     return () => {
       window.clearTimeout(timer);
     };
@@ -345,6 +416,36 @@ export function App({
       window.removeEventListener('keydown', onKeyDown);
     };
   }, []);
+
+  // Cmd/Ctrl + \ (or B) folds the sidebar from anywhere. A field or an open dialog keeps its
+  // own keys: toggling the layout while someone is naming a project would be a surprise.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (!togglesSidebar(event) || shortcutBlocked(event.target)) return;
+      event.preventDefault();
+      toggleSidebar();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [toggleSidebar]);
+
+  // 阅读器之外，原生的 Cmd/Ctrl + = / - / 0 步进「界面字号」（Safari「放大文字」的语义）；
+  // 阅读器内同样的键由 useReaderZoomKeys 接管去缩放论文，这里不监听、不重复触发。
+  useEffect(() => {
+    if (view === 'reader') return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      const action = readerZoomShortcut(event);
+      if (action === null || shortcutBlocked(event.target)) return;
+      event.preventDefault();
+      appearance.setUiFont(stepUiFont(appearance.uiFont, action));
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [view, appearance.uiFont, appearance.setUiFont, appearance]);
 
   // Reading position: kept in a ref until the page has been still for a moment, so a fast
   // scroll does not write the workspace on every page it passes.
@@ -477,6 +578,7 @@ export function App({
       className="app"
       data-sidebar={sidebar.open ? 'open' : 'closed'}
       data-narrow={sidebar.narrow}
+      data-fullscreen={fullscreen ? 'true' : 'false'}
       style={
         sidebar.narrow
           ? undefined
@@ -496,8 +598,6 @@ export function App({
         now={now}
         managing={managing}
         renamingId={renamingId}
-        avatar={avatar}
-        userName={profile.name}
         onHome={() => {
           setView('home');
           closeOverlay();
@@ -564,7 +664,29 @@ export function App({
       )}
 
       <main className="main">
-        {!sidebar.open && (
+        {macos && !sidebar.open && view !== 'reader' && (
+          <div
+            className="main-drag-strip"
+            data-fullscreen={fullscreen ? 'true' : 'false'}
+            data-tauri-drag-region={fullscreen ? undefined : 'true'}
+          >
+            <button
+              type="button"
+              className="main-drag-strip__expand"
+              aria-label="展开侧栏"
+              aria-controls="sidebar"
+              aria-expanded="false"
+              title="展开侧栏"
+              onClick={() => {
+                sidebar.setOpen(true);
+              }}
+            >
+              <PanelLeftOpen size={14} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
+        {!sidebar.open && !desktop && (
           <button
             type="button"
             className="icon-btn reopen glass"
@@ -623,6 +745,11 @@ export function App({
               layoutPreset={layout.preset}
               paperMode={paperMode}
               focus={readingFocus}
+              macos={macos}
+              sidebarOpen={sidebar.open}
+              onOpenSidebar={() => {
+                sidebar.setOpen(true);
+              }}
               onClose={closeReader}
               onReadingPosition={handleReadingPosition}
               onReplaceFile={() => {
@@ -660,6 +787,64 @@ export function App({
               onClearSummary={() => {
                 actions.updatePaper(readingPaper.id, { summary: null });
               }}
+              onSaveKnowledgeBrief={(brief) => {
+                actions.updatePaper(readingPaper.id, { knowledgeBrief: brief });
+                setNotice('已生成全文知识背景，AI 提问将携带全文脉络。');
+              }}
+              onSaveCitedWorks={(brief) => {
+                actions.updatePaper(readingPaper.id, { citedWorks: brief });
+                setNotice('已生成核心引用精要，AI 提问将自动携带这份背景。');
+              }}
+              onClearCitedWorks={() => {
+                actions.updatePaper(readingPaper.id, { citedWorks: null });
+              }}
+              onAddCitedWork={
+                selected === null
+                  ? undefined
+                  : (item) => {
+                      const projectId = selected.id;
+                      // 先查重：标识符（DOI/arXiv）优先；都没有时按标题匹配，
+                      // 避免同一篇被引文献重复入库。
+                      const known = paperList.find(
+                        (paper) =>
+                          (item.doi !== undefined && paper.doi === item.doi) ||
+                          (item.arxivId !== undefined && paper.arxivId === item.arxivId) ||
+                          (item.doi === undefined &&
+                            item.arxivId === undefined &&
+                            normalizeTitle(paper.title) === normalizeTitle(item.title)),
+                      );
+                      if (known !== undefined) {
+                        const project = projects.find((candidate) => candidate.id === projectId);
+                        const alreadyThere =
+                          project !== undefined &&
+                          (project.corePaperId === known.id ||
+                            project.relatedPaperIds.includes(known.id));
+                        actions.linkPaper(projectId, known.id);
+                        setNotice(
+                          alreadyThere
+                            ? `《${known.title}》已经在《${project?.name ?? ''}》里了。`
+                            : `已把《${known.title}》加入《${project?.name ?? ''}》。`,
+                        );
+                        return;
+                      }
+                      const outcome = actions.referencePaper(projectId, {
+                        title: item.title,
+                        ...(item.authors === undefined ? {} : { authors: item.authors }),
+                        ...(item.year === undefined ? {} : { year: item.year }),
+                        ...(item.doi === undefined ? {} : { doi: item.doi }),
+                        ...(item.arxivId === undefined ? {} : { arxivId: item.arxivId }),
+                      });
+                      if (outcome.status === 'linked') {
+                        setNotice(
+                          `已把《${outcome.paper.title}》作为关联论文加入《${selected.name}》。`,
+                        );
+                      } else if (outcome.status === 'conflict') {
+                        setNotice('这个标识符指向多篇已有论文，请到项目页手动确认要关联哪一篇。');
+                      } else {
+                        setNotice('这条文献缺少可用信息，无法加入项目。');
+                      }
+                    }
+              }
               onAddBookmark={(page, label) => {
                 const created = createBookmark(
                   { paperId: readingPaper.id, page, label },
@@ -891,7 +1076,6 @@ export function App({
           />
         ) : (
           <HomeView
-            welcome={welcome}
             selected={selected}
             projects={projects}
             papers={paperList}
@@ -1081,11 +1265,19 @@ export function App({
   // The desktop build hides the native title bar (see `decorations(false)` in Rust), so the
   // window controls live in the page instead. In a browser there is no window to control and
   // the strip would be a decoration with nothing behind it, so it is not rendered at all.
-  if (!isDesktopApp()) return shell;
+  if (!desktop) return shell;
 
+  // macOS 不再渲染独立窗口条：红黄绿落在侧栏顶部，侧栏收起时由主内容的拖动带顶替。
   return (
     <div className="desktop-frame">
-      <WindowBar />
+      {!macos && (
+        <WindowBar
+          sidebarOpen={sidebar.open}
+          onOpenSidebar={() => {
+            sidebar.setOpen(true);
+          }}
+        />
+      )}
       {shell}
     </div>
   );

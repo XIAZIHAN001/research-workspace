@@ -29,6 +29,16 @@ export function previousScale(scale: number): number {
 }
 
 /**
+ * One pinch step. Trackpad pinch arrives as a ctrl-modified wheel event; a negative delta
+ * (fingers spreading) zooms in, a positive one zooms out. Exponential scaling keeps every
+ * step proportional, whatever the current zoom is.
+ */
+export function pinchScale(scale: number, deltaY: number): number {
+  if (!Number.isFinite(deltaY)) return clampScale(scale);
+  return clampScale(scale * Math.exp(-deltaY * 0.0025));
+}
+
+/**
  * Scale at which a page of `pageWidth` (at scale 1) fills the container width, leaving the
  * gutters free. Never below the minimum zoom, so a very narrow window still shows a page.
  */

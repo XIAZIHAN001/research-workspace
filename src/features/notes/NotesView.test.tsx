@@ -41,7 +41,7 @@ function renderView(annotations: Annotation[] = [a1, b1]) {
 describe('NotesView', () => {
   it('says so when there are no notes', () => {
     renderView([]);
-    expect(screen.getByText(/还没有笔记/)).toBeTruthy();
+    expect(screen.getByText('暂无笔记')).toBeTruthy();
   });
 
   it('groups notes under their paper and shows what each says', () => {

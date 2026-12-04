@@ -36,7 +36,6 @@ function renderHome(
     projects?: Project[];
     papers?: Paper[];
     selected?: Project | null;
-    welcome?: string;
   } = {},
 ) {
   const handlers = {
@@ -49,7 +48,6 @@ function renderHome(
   };
   render(
     <HomeView
-      welcome={{ text: options.welcome ?? '早上好。选一个项目，接着往下读。', status: 'ready' }}
       selected={options.selected ?? null}
       projects={options.projects ?? []}
       papers={options.papers ?? []}
@@ -61,17 +59,17 @@ function renderHome(
 }
 
 describe('HomeView', () => {
-  it('shows the greeting as the page heading without the avatar', () => {
+  it('shows a compact workbench title without a greeting', () => {
     renderHome();
     const heading = screen.getByRole('heading', { level: 1 });
-    expect(heading).toHaveTextContent('早上好');
+    expect(heading).toHaveTextContent('工作台');
     expect(document.querySelector('.avatar-block')).toBeNull();
   });
 
   it('shows real empty states without inventing projects or papers', () => {
     renderHome();
-    expect(screen.getByText(/项目列表还是空的/)).toBeInTheDocument();
-    expect(screen.getByText(/还没有论文/)).toBeInTheDocument();
+    expect(screen.getByText('暂无项目')).toBeInTheDocument();
+    expect(screen.getByText('暂无论文')).toBeInTheDocument();
     expect(screen.queryAllByRole('listitem')).toHaveLength(0);
   });
 
@@ -149,6 +147,6 @@ describe('HomeView', () => {
     renderHome({ papers: [started] });
     const queue = screen.getByRole('region', { name: '阅读队列' });
     expect(within(queue).queryByRole('button', { name: /Started But Unread/ })).toBeNull();
-    expect(within(queue).getByText('队列里没有待读的论文。')).toBeInTheDocument();
+    expect(within(queue).getByText('暂无待读论文')).toBeInTheDocument();
   });
 });

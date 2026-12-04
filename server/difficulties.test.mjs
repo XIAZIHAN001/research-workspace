@@ -71,7 +71,9 @@ describe('buildDifficultyMessages', () => {
 
   it('puts the page in the data block and never in the system message', () => {
     const { system, messages } = buildDifficultyMessages(request);
-    expect(system).toBe(DIFFICULTY_SYSTEM);
+    // Default prefs render the same system message the constant captures, plus the
+    // preference intro lines.
+    expect(system.endsWith(DIFFICULTY_SYSTEM)).toBe(true);
     expect(system).not.toContain('diffusion language models');
     expect(messages.at(-1).content).toContain(PAGE);
     expect(messages.every((message) => message.role === 'user')).toBe(true);
@@ -87,9 +89,35 @@ describe('buildDifficultyMessages', () => {
     expect(hostile.ok).toBe(true);
     if (!hostile.ok) return;
     const { system, messages } = buildDifficultyMessages(hostile.value);
-    expect(system).toBe(DIFFICULTY_SYSTEM);
+    // The system message is rendered per request from the reader's prefs, so the constant is
+    // its tail rather than the whole string.
+    expect(system.endsWith(DIFFICULTY_SYSTEM)).toBe(true);
     expect(messages.at(-1).content).toContain('[/paper_text]');
     expect((messages.at(-1).content.match(/<\/paper_text>/g) ?? []).length).toBe(1);
+  });
+
+  it("renders the reader's language and detail preferences into the system message", () => {
+    const normalized = normalizeDifficultyRequest(
+      ask({ promptPrefs: { language: 'en', detail: 'brief', domain: 'systems' } }),
+    );
+    expect(normalized.ok).toBe(true);
+    if (!normalized.ok) return;
+    const { system } = buildDifficultyMessages(normalized.value);
+    expect(system).toContain('Write the suggestions in clear academic English');
+    expect(system).toContain('systems领域的资深科研人员');
+    expect(system).toContain('1–2 句话点透核心意思');
+    // The JSON contract and the verbatim-quote rule are protocol: they survive every pref.
+    expect(system).toContain('"suggestions"');
+    expect(system).toContain('逐字复制');
+  });
+
+  it('normalises promptPrefs and refuses an unknown enum', () => {
+    const filled = normalizeDifficultyRequest(ask({ promptPrefs: { language: 'zh' } }));
+    expect(filled.ok).toBe(true);
+    if (filled.ok) expect(filled.value.promptPrefs.detail).toBe('standard');
+    const bad = normalizeDifficultyRequest(ask({ promptPrefs: { language: 'klingon' } }));
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.message).toContain('promptPrefs.language');
   });
 
   it('asks for the shape the parser reads', () => {
@@ -204,7 +232,7 @@ describe('POST /api/ai/difficulties', () => {
       const body = await response.json();
       expect(body.status).toBe('valid');
       expect(body.page).toBe(3);
-      expect(body.rulesVersion).toBe('d1');
+      expect(body.rulesVersion).toBe('d2');
       expect(body.suggestions.length).toBeGreaterThan(0);
       // The mock always proposes one quotation that is not on the page; it must not come back.
       expect(body.rejected).toBe(1);

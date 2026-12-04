@@ -131,8 +131,7 @@ button {
   }
 
   .dialog[open],
-  .avatar-ring,
-  .welcome {
+  .avatar-ring {
     animation: none;
   }
 }

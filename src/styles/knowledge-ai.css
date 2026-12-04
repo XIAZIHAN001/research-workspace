@@ -19,7 +19,7 @@
   padding: 10px;
   border: 1px solid var(--hairline);
   border-radius: var(--r-lg);
-  background: var(--glass-fill);
+  background: var(--sheet);
   overflow: hidden;
 }
 
@@ -35,7 +35,7 @@
   gap: 6px;
   margin: 0;
   margin-right: auto;
-  font-size: 15px;
+  font-size: var(--fs-h3);
 }
 
 .knowledge-panel-actions {
@@ -46,7 +46,7 @@
 .knowledge-panel-source {
   margin: 0;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .knowledge-panel-quote {
@@ -55,7 +55,7 @@
   border-left: 3px solid var(--accent);
   background: var(--accent-soft);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-12);
   line-height: 1.5;
   max-height: 5.5em;
   overflow: auto;
@@ -69,6 +69,8 @@
   min-height: 0;
   overflow-y: auto;
   padding-right: 2px;
+  /* 底部留出与渐隐条等高的余量：滚动到末尾时最后一段预览不会被 sticky 渐隐盖住。 */
+  padding-bottom: calc(12px + var(--scroll-edge-h));
 }
 
 .knowledge-panel-block {
@@ -79,7 +81,7 @@
 
 .knowledge-panel-block h3 {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fs-13);
   color: var(--text-2);
   letter-spacing: 0.02em;
 }
@@ -90,15 +92,16 @@
 
 /* --- Difficulties, folded into the knowledge panel ----------------------- */
 
+/* A neutral card like every other block in this panel: difficulty markers are reading aids,
+   not warnings. The saturated warn colour stays reserved for real risk copy (cost, truncation). */
 .knowledge-difficulty {
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding: 10px;
-  border: 1px solid color-mix(in srgb, var(--warn) 30%, var(--hairline));
-  border-left: 3px solid var(--warn);
+  border: 1px solid var(--hairline);
   border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--warn) 7%, var(--card));
+  background: var(--tile);
 }
 
 .knowledge-difficulty-head {
@@ -108,18 +111,18 @@
 }
 
 .knowledge-difficulty-head svg {
-  color: var(--warn);
+  color: var(--text-2);
 }
 
 .knowledge-difficulty-head h3 {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fs-13);
 }
 
 .knowledge-difficulty-meta {
   margin-left: auto;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--fs-11);
   font-variant-numeric: tabular-nums;
 }
 
@@ -129,7 +132,7 @@
 .knowledge-difficulty-empty {
   margin: 0;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-12);
   line-height: 1.55;
 }
 
@@ -140,7 +143,7 @@
 }
 
 .knowledge-difficulty-caveat {
-  font-size: 11px;
+  font-size: var(--fs-11);
 }
 
 .knowledge-difficulty-actions {
@@ -162,7 +165,7 @@
   gap: 4px;
   margin-right: auto;
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--fs-11);
 }
 
 .knowledge-difficulty-status {
@@ -171,7 +174,7 @@
   gap: 5px;
   margin: 0;
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--fs-11);
 }
 
 .knowledge-difficulty-consent {
@@ -186,7 +189,7 @@
 .knowledge-difficulty-consent p {
   margin: 0;
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--fs-11);
   line-height: 1.55;
 }
 
@@ -207,7 +210,7 @@
   padding: 7px 8px;
   border: 0;
   border-radius: var(--r-sm);
-  background: color-mix(in srgb, var(--warn) 9%, var(--card));
+  background: var(--card);
   color: var(--text);
   font: inherit;
   text-align: left;
@@ -215,36 +218,36 @@
 }
 
 .knowledge-difficulty-item:hover {
-  background: color-mix(in srgb, var(--warn) 16%, var(--card));
+  background: var(--row-hover);
 }
 
 .knowledge-difficulty-item:focus-visible {
-  outline: 2px solid var(--warn);
+  outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
 
 .knowledge-difficulty-kind {
-  color: var(--warn);
-  font-size: 10px;
+  color: var(--accent);
+  font-size: var(--fs-10);
   font-weight: 600;
   letter-spacing: 0.04em;
 }
 
 .knowledge-difficulty-title {
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   line-height: 1.45;
 }
 
 .knowledge-difficulty-quick {
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--fs-11);
   line-height: 1.5;
 }
 
 .knowledge-difficulty-location {
   color: var(--text-3);
-  font-size: 10px;
+  font-size: var(--fs-10);
 }
 
 .knowledge-panel-busy,
@@ -256,8 +259,8 @@
   margin: 0;
   padding: 8px;
   border-radius: var(--r-sm);
-  background: var(--glass-fill-strong);
-  font-size: 12px;
+  background: var(--tile);
+  font-size: var(--fs-12);
 }
 
 .knowledge-panel-error {
@@ -302,7 +305,7 @@
   padding: 8px;
   border: 1px solid var(--hairline);
   border-radius: var(--r-sm);
-  background: var(--glass-fill-strong);
+  background: var(--card);
 }
 
 .knowledge-concept-head,
@@ -315,13 +318,13 @@
 
 .knowledge-concept-name {
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--fs-13);
 }
 
 /* The "A → B" arrow. The semantic core of a relation suggestion. */
 .knowledge-suggestion-direction {
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .knowledge-match-kind,
@@ -333,7 +336,7 @@
 .knowledge-plan-reason,
 .knowledge-path-note {
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--fs-11);
 }
 
 .knowledge-evidence-stale,
@@ -344,7 +347,7 @@
 .knowledge-concept-summary,
 .knowledge-suggestion-why {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-12);
   line-height: 1.55;
   color: var(--text);
 }
@@ -352,7 +355,7 @@
 .knowledge-concept-meta {
   margin: 0;
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--fs-11);
 }
 
 .knowledge-label {
@@ -362,7 +365,7 @@
   border-radius: 4px;
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: 10px;
+  font-size: var(--fs-10);
   font-weight: 600;
 }
 
@@ -385,7 +388,7 @@
 .knowledge-kind-edit .kb-select,
 .kb-select-kind {
   padding: 3px 6px;
-  font-size: 11px;
+  font-size: var(--fs-11);
 }
 
 /* --- learning path -------------------------------------------------------- */
@@ -404,7 +407,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: var(--fs-11);
 }
 
 .knowledge-path-note {
@@ -440,7 +443,7 @@
   border-radius: 50%;
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: 10px;
+  font-size: var(--fs-10);
   font-weight: 600;
 }
 
@@ -467,7 +470,7 @@
 
 .knowledge-evidence-quote {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-12);
   line-height: 1.5;
   color: var(--text);
   overflow-wrap: anywhere;
@@ -475,7 +478,7 @@
 
 .knowledge-evidence-list .link-btn {
   align-self: flex-start;
-  font-size: 11px;
+  font-size: var(--fs-11);
 }
 
 .suggested-relation {
@@ -493,7 +496,7 @@
 
 .suggested-relation-why {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-12);
   line-height: 1.5;
 }
 
@@ -505,7 +508,7 @@
   padding: 0 0 0 8px;
   border-left: 2px solid var(--hairline);
   list-style: none;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 /* --- support labels ------------------------------------------------------- */
@@ -514,7 +517,7 @@
   display: inline-block;
   padding: 1px 5px;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: var(--fs-10);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -541,23 +544,23 @@
   flex-direction: column;
   gap: 6px;
   padding: 8px;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--hairline);
   border-radius: var(--r-sm);
-  background: var(--glass-fill-strong);
+  background: var(--tile);
 }
 
 .knowledge-plan-head {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   color: var(--accent);
 }
 
 .knowledge-plan-summary {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
 }
 
@@ -575,23 +578,24 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 5px;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .knowledge-plan-reason {
   margin: 2px 0 0;
-  font-size: 11px;
+  font-size: var(--fs-11);
 }
 
 .knowledge-plan-cost {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--fs-11);
   line-height: 1.5;
   color: var(--text-2);
 }
 
+/* 在线费用提示用主题蓝，而不是警告黄：它是「这段话值得读一遍」的说明，不是错误。 */
 .knowledge-plan-cost[data-online='true'] {
-  color: var(--warn);
+  color: var(--accent);
   font-weight: 600;
 }
 
@@ -600,7 +604,7 @@
   align-items: flex-start;
   gap: 4px;
   margin: 0;
-  font-size: 11px;
+  font-size: var(--fs-11);
   line-height: 1.5;
   color: var(--warn);
 }
@@ -611,14 +615,14 @@
 
 .knowledge-plan-hint {
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--fs-11);
 }
 
 .knowledge-plan-done {
   padding: 6px 8px;
   border: 1px solid var(--hairline);
   border-radius: var(--r-sm);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .knowledge-plan-done summary {
@@ -644,7 +648,7 @@
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--fs-12);
   line-height: 1.5;
 }
 
@@ -661,11 +665,17 @@
   gap: 5px;
   margin: 0;
   padding: 6px 8px;
+  border: 1px solid var(--hairline);
   border-radius: var(--r-sm);
-  background: rgb(138 90 0 / 0.12);
-  color: var(--warn);
-  font-size: 11px;
+  background: var(--tile);
+  color: var(--text-2);
+  font-size: var(--fs-11);
   line-height: 1.5;
+}
+
+/* Truncated or rejected model output is a real risk; those keep the warn colour. */
+.knowledge-warn[data-risk='true'] {
+  color: var(--warn);
 }
 
 .knowledge-mock-warning {
@@ -680,7 +690,7 @@
 
 .knowledge-suggestion-block h4 {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-12);
   color: var(--text-2);
 }
 
@@ -689,7 +699,7 @@
   padding: 6px 8px;
   border: 1px solid var(--hairline);
   border-radius: var(--r-sm);
-  font-size: 11px;
+  font-size: var(--fs-11);
   color: var(--text-2);
 }
 
@@ -708,7 +718,7 @@
 
 /* Narrow windows: the panel becomes the same overlay the other side panels use. The width is
    `READER_OVERLAY_QUERY` in `app/config.ts` — the same breakpoint reader.css defines. */
-@media (max-width: 1100px) {
+@media (max-width: 960px) {
   .knowledge-panel {
     flex: 1 1 auto;
     width: 100%;
@@ -720,14 +730,14 @@
   padding: 6px 8px;
   border-left: 2px solid var(--hairline);
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--fs-11);
   line-height: 1.5;
 }
 
 .knowledge-source {
   margin: 0;
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--fs-11);
   overflow-wrap: anywhere;
 }
 
@@ -735,7 +745,7 @@
   max-width: 14rem;
   overflow: hidden;
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--fs-11);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

@@ -247,6 +247,17 @@ export function createAiServer({
     ...(config.desktopInstance ? { desktopInstance: config.desktopInstance } : {}),
     /** What the call will spend, in the provider's own terms; null for the offline provider. */
     reasoning: chosen.reasoning ?? null,
+    /**
+     * The provider's own reasoning tiers (native vocabulary) and its configured default.
+     * Declared per provider: a dialect without a thinking switch advertises nothing,
+     * and the interface hides the switch instead of inventing tiers for it.
+     */
+    ...(chosen.reasoningTiers === undefined
+      ? {}
+      : {
+          reasoningEffort: config.thinking === 'disabled' ? 'none' : config.reasoningEffort,
+          reasoningEfforts: chosen.reasoningTiers,
+        }),
     /** True when a call reaches a paid service. The interface says so before anything is sent. */
     online,
     /** The session caps the interface shows and the service enforces. Reset on restart. */
@@ -378,7 +389,15 @@ export function createAiServer({
         const outcome = await complete({
           system,
           messages,
-          meta: { mode: ask.mode, question: ask.question, passages: ask.passages },
+          // The panel's per-request reasoning effort, when it sent one; absent means the
+          // provider's own configured default.
+          reasoningEffort: ask.reasoningEffort,
+          meta: {
+            mode: ask.mode,
+            question: ask.question,
+            passages: ask.passages,
+            includePrerequisites: ask.includePrerequisites === true,
+          },
         });
         if (outcome === null) return;
 

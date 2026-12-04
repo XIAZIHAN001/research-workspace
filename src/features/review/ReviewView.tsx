@@ -2,6 +2,7 @@ import { GraduationCap } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { Concept, ConceptEvidence } from '../../domain/knowledge';
 import type { Paper } from '../../domain/papers';
+import { desktopDragRegion, isMacDesktop } from '../../services/desktop/platform';
 import {
   describeDueIn,
   isDue,
@@ -109,8 +110,13 @@ export function ReviewView({ concepts, evidence, papers, cards, now, onGrade }: 
     evidence.filter((entry) => entry.conceptId === conceptId).slice(0, 2);
 
   return (
-    <section className="review-page" aria-labelledby="review-title">
-      <header className="library-head">
+    <section
+      className="review-page"
+      aria-labelledby="review-title"
+      /* macOS：页面空白带也是拖动区（'true' 只作用于 section 本体的 padding/空隙）。 */
+      data-tauri-drag-region={isMacDesktop() ? 'true' : undefined}
+    >
+      <header className="library-head" data-tauri-drag-region={desktopDragRegion()}>
         <h1 id="review-title" className="library-title">
           复习
         </h1>
@@ -121,7 +127,7 @@ export function ReviewView({ concepts, evidence, papers, cards, now, onGrade }: 
               : `本次还剩 ${String(order.length)} 张`
             : concepts.length > 0
               ? '没有到期的卡片'
-              : '还没有可复习的概念'}
+              : '暂无待复习'}
         </span>
       </header>
 
@@ -130,10 +136,10 @@ export function ReviewView({ concepts, evidence, papers, cards, now, onGrade }: 
           <GraduationCap size={28} aria-hidden="true" />
           <p>
             {concepts.length === 0
-              ? '在阅读时把关键想法保存为概念并确认后，它们会出现在这里。'
+              ? '暂无复习卡片'
               : nextDueAt === null
-                ? `共 ${String(concepts.length)} 个概念在复习计划里。回答一次卡片后，会按记忆曲线安排下一次。`
-                : `共 ${String(concepts.length)} 个概念在复习计划里，下一批${describeDueIn(nextDueAt, now)}到期。`}
+                ? `共 ${String(concepts.length)} 个概念，暂无到期卡片`
+                : `下一批${describeDueIn(nextDueAt, now)}到期`}
           </p>
         </div>
       ) : (

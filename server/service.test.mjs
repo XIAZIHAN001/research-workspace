@@ -42,6 +42,75 @@ describe('POST /api/ai/ask', () => {
     expect(body.warnings).toEqual([]);
   });
 
+  it('leaves the answer unchanged when includePrerequisites is absent or false', async () => {
+    const { base } = await service();
+    const quiet = await postJson(
+      base,
+      '/api/ai/ask',
+      validAsk({ mode: 'ask', question: '这是什么？' }),
+    );
+    const explicit = await postJson(
+      base,
+      '/api/ai/ask',
+      validAsk({ mode: 'ask', question: '这是什么？', includePrerequisites: false }),
+    );
+    expect(quiet.status).toBe(200);
+    expect(explicit.status).toBe(200);
+    expect((await explicit.json()).answer).not.toContain('前置知识补充');
+  });
+
+  it('opens the answer with a prerequisites section when the reader asked for one', async () => {
+    const { base } = await service();
+    const response = await postJson(
+      base,
+      '/api/ai/ask',
+      validAsk({ mode: 'ask', question: '这是什么？', includePrerequisites: true }),
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.answer).toContain('前置知识补充');
+    expect(body.answer).toContain('通用领域知识');
+  });
+
+  it('refuses a non-boolean includePrerequisites with 400', async () => {
+    const { base } = await service();
+    const response = await postJson(
+      base,
+      '/api/ai/ask',
+      validAsk({ mode: 'ask', question: '这是什么？', includePrerequisites: 'true' }),
+    );
+    expect(response.status).toBe(400);
+  });
+
+  it('accepts reply preferences and answers with them in force', async () => {
+    const { base } = await service();
+    const response = await postJson(base, '/api/ai/ask', {
+      ...validAsk({ mode: 'ask', question: '这是什么？' }),
+      promptPrefs: {
+        language: 'zh',
+        detail: 'brief',
+        format: 'tldr',
+        tone: 'rigorous',
+        domain: '计算机系统',
+      },
+    });
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.answer).not.toBe('');
+    expect(body.citations.length).toBeGreaterThan(0);
+  });
+
+  it('refuses an unknown promptPrefs enum value with 400 before any model call', async () => {
+    const { base } = await service();
+    const response = await postJson(base, '/api/ai/ask', {
+      ...validAsk({ mode: 'ask', question: '这是什么？' }),
+      promptPrefs: { language: 'klingon' },
+    });
+    expect(response.status).toBe(400);
+    const payload = await response.json();
+    expect(payload.message).toContain('promptPrefs.language');
+  });
+
   it('refuses a body that is not JSON', async () => {
     const { base } = await service();
     const response = await postJson(base, '/api/ai/ask', 'not json at all');

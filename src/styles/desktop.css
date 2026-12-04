@@ -6,7 +6,7 @@
 .ai-settings__hint {
   margin: 0;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--fs-12);
   line-height: 1.6;
 }
 
@@ -16,14 +16,14 @@
   border: 1px solid var(--hairline);
   border-radius: var(--r-sm);
   color: var(--text-2);
-  font-size: 12.5px;
+  font-size: var(--fs-small);
   line-height: 1.6;
 }
 
 .ai-settings__state {
   margin: 0;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .ai-settings__state[data-online='true'] {
@@ -39,7 +39,7 @@
   border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
   border-radius: var(--r-sm);
   background: color-mix(in srgb, var(--warn) 8%, transparent);
-  font-size: 12px;
+  font-size: var(--fs-12);
   line-height: 1.6;
 }
 
@@ -53,7 +53,7 @@
   gap: 6px;
   margin: 0;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .ai-settings__credential[data-configured='true'] {
@@ -71,7 +71,7 @@
   flex-direction: column;
   gap: 5px;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .ai-settings__field input,
@@ -83,7 +83,7 @@
   background: var(--input-fill);
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--fs-small);
 }
 
 .ai-settings__field select {
@@ -113,7 +113,7 @@
   background: var(--input-fill);
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--fs-small);
   text-align: left;
   cursor: pointer;
 }
@@ -160,7 +160,7 @@
   padding: 7px 9px;
   border-radius: calc(var(--r-sm) - 2px);
   color: var(--text);
-  font-size: 12.5px;
+  font-size: var(--fs-small);
   cursor: pointer;
 }
 
@@ -208,12 +208,12 @@
 
 .ai-settings__stats dt {
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .ai-settings__stats dd {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--fs-small);
   font-variant-numeric: tabular-nums;
 }
 
@@ -225,7 +225,7 @@
 .ai-settings__pricing {
   margin: 0;
   color: var(--text-3);
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   line-height: 1.6;
 }
 
@@ -278,7 +278,7 @@
   background: var(--input-fill);
   color: var(--text-2);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-12);
   white-space: nowrap;
   text-overflow: ellipsis;
   cursor: pointer;
@@ -304,8 +304,53 @@
   margin: 4px 0 0;
   padding: 8px 10px;
   border-radius: var(--r-sm);
-  font-size: 12px;
+  font-size: var(--fs-12);
   line-height: 1.55;
+}
+
+/* --- 回复与提示词偏好：一行一组的小型分段控件 -------------------------------- */
+
+.ai-segments {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ai-segments__label {
+  flex: none;
+  color: var(--text-2);
+  font-size: var(--fs-12);
+}
+
+.ai-segments__options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ai-segment {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--field-edge);
+  border-radius: 999px;
+  background: var(--input-fill);
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-caption);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ai-segment:hover {
+  border-color: var(--select-edge);
+  color: var(--text);
+}
+
+.ai-segment[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .ai-settings__note[data-kind='success'] {
@@ -350,6 +395,7 @@
 }
 
 .window-bar {
+  position: relative;
   display: flex;
   flex: none;
   align-items: center;
@@ -359,6 +405,37 @@
   background: var(--bg-base);
   user-select: none;
   -webkit-user-select: none;
+}
+
+/*
+ * 侧栏关闭时，展开按钮放在窗口拖动条里。
+ * 它不参与 flex 布局，避免挤动右侧的窗口按钮；位置在红绿灯之后由 macOS 规则覆盖。
+ */
+.window-bar__expand {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-3);
+  cursor: default;
+  transform: translateY(-50%);
+}
+
+.window-bar__expand:hover {
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  color: var(--text);
+}
+
+.window-bar__expand:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 
 .window-bar__buttons {
@@ -392,4 +469,92 @@
 .window-bar__btn:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
+}
+
+/*
+ * macOS 适配：原生分栏外壳。
+ *
+ * 不再有独立的 34px 窗口条：红黄绿直接落在侧栏顶部，侧栏和主内容贴边铺满窗口，
+ * 中间只用一条 1px 分隔线。窗口条只在侧栏收起时以一条 44px 拖动带的形式出现在
+ * 主内容顶部，给红绿灯和展开按钮让位。Windows 仍走上面的自绘窗口条。
+ */
+html[data-platform='macos'] .app {
+  gap: 0;
+  padding: 0;
+}
+
+html[data-platform='macos'] .sidebar,
+html[data-platform='macos'] .main {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+html[data-platform='macos'] .sidebar {
+  border-right: 1px solid var(--hairline);
+}
+
+/* 红黄绿占用的顶部行：78px 左侧留白 + 右侧收起按钮，整行可拖动。 */
+html[data-platform='macos'] .sidebar-top {
+  height: 44px;
+  padding: 0 8px 0 78px;
+}
+
+html[data-platform='macos'] .sidebar-top .brand {
+  display: none;
+}
+
+html[data-platform='macos'] .sidebar-top .sidebar-collapse {
+  margin-left: auto;
+}
+
+/* 侧栏收起时，主内容顶部这条 44px 拖动带顶替窗口条，与阅读器工具栏同高。 */
+.main-drag-strip {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 44px;
+  background: var(--sheet);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.main-drag-strip__expand {
+  position: absolute;
+  top: 50%;
+  left: 88px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-3);
+  cursor: default;
+  transform: translateY(-50%);
+}
+
+.main-drag-strip__expand:hover {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--text);
+}
+
+.main-drag-strip__expand:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* 全屏时没有红绿灯，展开按钮回到最左侧。 */
+.main-drag-strip[data-fullscreen='true'] .main-drag-strip__expand {
+  left: 12px;
+}
+
+/* 全屏时红绿灯隐藏，侧栏顶部不再需要 78px 留白。 */
+html[data-platform='macos'] .app[data-fullscreen='true'] .sidebar-top {
+  height: auto;
+  padding: 8px 8px 6px 12px;
 }

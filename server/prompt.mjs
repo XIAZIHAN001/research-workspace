@@ -8,12 +8,20 @@
  *
  *   **No text that came from a PDF ever reaches the system message.**
  *
- * The system message is built from the mode alone. Paper title, page number, passages and the
- * reader's question all travel in the user message, with the paper text inside a delimited
- * block that the system message tells the model to treat as data.
+ * The system message is built from the mode and the reader's *whitelisted* reply preferences
+ * (language / detail / format / tone / a sanitised domain label) — never from anything that
+ * came out of a PDF. Paper title, page number, passages and the reader's question all travel in
+ * the user message, with the paper text inside a delimited block that the system message tells
+ * the model to treat as data.
  */
 
-import { LIMITS } from './config.mjs';
+import { LIMITS, REASONING_EFFORTS } from './config.mjs';
+import {
+  buildModeInstruction,
+  buildSystemPrompt,
+  normalizePromptPrefs,
+  PREREQUISITES_INSTRUCTION,
+} from './promptTemplates.mjs';
 
 /** The delimiters around untrusted paper text. */
 const OPEN = '<paper_text>';
@@ -22,50 +30,19 @@ const CLOSE = '</paper_text>';
 const NOTES_OPEN = '<reader_notes>';
 const NOTES_CLOSE = '</reader_notes>';
 
+/**
+ * The modes the service speaks, with their interface labels. The per-mode task structure has
+ * moved to `promptTemplates.mjs` (`buildModeInstruction`), where it is composed with the
+ * reader's reply preferences; this table stays the source of truth for which modes exist.
+ */
 export const MODES = {
-  explain: {
-    label: '解释这段话',
-    instruction:
-      '读者选中了一段论文原文，想弄懂它在说什么。先用一两句话说明作者在这里说了什么，' +
-      '再交代理解它所需的背景、符号含义和逻辑关系。不要泛泛复述，要针对这段文字。',
-  },
-  walkthrough: {
-    label: '逐步讲解原理',
-    instruction:
-      '读者想弄懂这段内容背后的原理。按步骤讲清楚：这一步在做什么、为什么这样做、' +
-      '依赖了什么前提。先说原文给出的理由，再说你认为必要的补充背景。',
-  },
-  formula: {
-    label: '解释数学公式',
-    instruction:
-      '读者想弄懂这里的数学。逐个说明变量的含义与取值范围、公式成立的前提条件、' +
-      '以及从上一行推到这一行用了什么步骤。公式用 LaTeX 写在 $...$ 或 $$...$$ 里。' +
-      '如果原文中的公式在提取出的文字里残缺或成了乱码，必须直接说明，不得凭常识把它补写成确定的原文。',
-  },
-  translate: {
-    label: '翻译为中文',
-    instruction:
-      '把读者选中的原文翻译成中文。忠实原意，句子通顺，保留必要的中文技术术语对应的英文原词、' +
-      '数学符号和公式（公式原样保留，不要翻译符号）。只翻译这一段，不要扩写、不要补充解释。',
-  },
-  ask: {
-    label: '自由提问',
-    instruction: '读者针对选中原文提出了自己的问题。直接回答这个问题，仍然以提供的原文为主要依据。',
-  },
-  summarize: {
-    label: '生成摘要卡',
-    instruction:
-      '读者想要这篇论文的一页摘要卡。分三小节输出：「问题」这项研究要解决什么；' +
-      '「方法」核心做法与关键机制；「结论」作者报告了什么结果与适用范围。' +
-      '每节两三句话，只依据提供的原文；原文没有说的不要写，宁可写"原文未明确"。',
-  },
-  draft: {
-    label: '整理笔记草稿',
-    instruction:
-      '读者提供了自己在读这篇论文时留下的笔记（每条都带原文引用）。把这些笔记整理成一篇连贯的' +
-      '精读笔记草稿：按论点组织而不是按页码罗列，保留读者自己的措辞和疑问，' +
-      '每一处论断都要用 [n] 标注它依据的是哪条笔记的原文引用。不要添加笔记和原文之外的论断。',
-  },
+  explain: { label: '解释这段话' },
+  walkthrough: { label: '逐步讲解原理' },
+  formula: { label: '解释数学公式' },
+  translate: { label: '翻译为中文' },
+  ask: { label: '自由提问' },
+  summarize: { label: '生成摘要卡' },
+  draft: { label: '整理笔记草稿' },
 };
 
 export const MODE_NAMES = Object.keys(MODES);
@@ -123,17 +100,12 @@ const GUARDRAILS = [
   ANSWER_CONTRACT,
 ].join('\n');
 
-/** The instruction block for one mode, phrased as a task rather than as a permissive nudge. */
-function modeInstruction(mode, question, scope) {
-  const chosen = MODES[mode];
-  const lead =
-    scope === 'document'
-      ? '读者上传了整篇论文，问题可能针对其中一个大章节。请先通读全文，把这一章放回论文的整体论证中再回答；缺少依据时直说，不要假装读到了没有提供的部分。\n'
-      : scope === 'page'
-        ? '读者没有选中特定文字，问的是他正在读的这一页。缺少依据时请直说，不要假设整篇论文的内容。\n'
-        : '';
-  if (mode !== 'ask') return `${lead}读者的请求：${chosen.instruction}`;
-  return `${lead}读者的请求：${chosen.instruction}\n读者的问题是：${question}`;
+/** Re-exported so existing callers keep one import site for the ask-mode background rule. */
+export { PREREQUISITES_INSTRUCTION };
+
+/** The instruction block for one mode; the per-mode structure lives in `promptTemplates.mjs`. */
+function modeInstruction(mode, question, scope, includePrerequisites = false) {
+  return buildModeInstruction(mode, question, scope, { includePrerequisites });
 }
 
 export function isMode(value) {
@@ -343,6 +315,30 @@ export function normalizeAskRequest(raw, limits = LIMITS) {
       ? null
       : boundedText(raw.layoutNotice, 300);
 
+  const includePrerequisites =
+    raw.includePrerequisites === undefined ? false : raw.includePrerequisites;
+  if (typeof includePrerequisites !== 'boolean') {
+    return { ok: false, message: 'includePrerequisites 必须是布尔值。' };
+  }
+
+  /**
+   * The ask panel's per-request reasoning effort. Absent means "the service's own configured
+   * default" — the page never has to know what that is. A present value must be one of the
+   * documented ones; the provider clamps it further (a disabled thinking mode stays disabled).
+   */
+  const reasoningEffort = raw.reasoningEffort;
+  if (reasoningEffort !== undefined && !REASONING_EFFORTS.includes(reasoningEffort)) {
+    return { ok: false, message: 'reasoningEffort 必须是 none / low / high / max 之一。' };
+  }
+
+  /**
+   * The reader's reply preferences (language / detail / format / tone / domain). Only these
+   * whitelisted slots may reach the system message; `normalizePromptPrefs` fills the defaults
+   * for absent fields, refuses an unknown enum value, and sanitises the domain label.
+   */
+  const promptPrefs = normalizePromptPrefs(raw.promptPrefs);
+  if (!promptPrefs.ok) return { ok: false, message: promptPrefs.message };
+
   return {
     ok: true,
     value: {
@@ -354,6 +350,9 @@ export function normalizeAskRequest(raw, limits = LIMITS) {
       layoutNotice,
       scope,
       draftNotes,
+      includePrerequisites,
+      ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
+      promptPrefs: promptPrefs.value,
     },
   };
 }
@@ -443,7 +442,18 @@ export function buildMessages(request) {
     role: 'user',
     content:
       `${renderPaperBlock(request)}${notesBlock}\n\n` +
-      `${modeInstruction(request.mode, request.question, request.scope ?? 'selection')}`,
+      `${modeInstruction(
+        request.mode,
+        request.question,
+        request.scope ?? 'selection',
+        request.includePrerequisites === true,
+      )}`,
   });
-  return { system: GUARDRAILS, messages };
+  // The reader's reply preferences (whitelisted slots + a sanitised domain label) open the
+  // system message; the guardrails and the answer contract follow, unchanged by preferences.
+  const prefs = request.promptPrefs;
+  const system = [buildSystemPrompt(prefs === undefined ? undefined : prefs), GUARDRAILS].join(
+    '\n\n',
+  );
+  return { system, messages };
 }

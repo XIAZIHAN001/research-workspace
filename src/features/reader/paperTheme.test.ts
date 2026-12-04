@@ -39,7 +39,7 @@ function textPage(): Uint8ClampedArray {
 
 describe('resolvePaperMode', () => {
   it('follows the app theme until the reader chooses', () => {
-    expect(resolvePaperMode('auto', 'light')).toBe('warm');
+    expect(resolvePaperMode('auto', 'light')).toBe('original');
     expect(resolvePaperMode('auto', 'dark')).toBe('dark');
   });
 

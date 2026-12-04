@@ -7,3 +7,5 @@
 *.png binary
 *.jpg binary
 *.ico binary
+# macOS 适配：icns 是二进制图标，不能参与换行转换。
+*.icns binary

@@ -78,8 +78,29 @@ describe('ProfilePanel', () => {
 
   it('lists the shortcuts that really exist', () => {
     setup();
-    expect(screen.getByText('Ctrl / Cmd + F')).toBeInTheDocument();
+    expect(screen.getByText('Ctrl + F')).toBeInTheDocument();
     expect(screen.getByText('在论文内查找')).toBeInTheDocument();
     expect(screen.getByText('Esc')).toBeInTheDocument();
+  });
+
+  it('shows the Command and Option keys on macOS', () => {
+    const originalUserAgent = navigator.userAgent;
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15',
+    });
+    try {
+      setup();
+      expect(screen.getByText('⌘ F')).toBeInTheDocument();
+      expect(screen.getByText('⌘ K')).toBeInTheDocument();
+      expect(screen.getByText('⌥← / ⌥→')).toBeInTheDocument();
+      expect(screen.queryByText('Ctrl + F')).not.toBeInTheDocument();
+    } finally {
+      Object.defineProperty(navigator, 'userAgent', {
+        configurable: true,
+        value: originalUserAgent,
+      });
+    }
   });
 });

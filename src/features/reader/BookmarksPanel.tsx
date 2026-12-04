@@ -74,7 +74,7 @@ export function BookmarksPanel({
 
       <div className="outline-scroll">
         {ordered.length === 0 ? (
-          <p className="outline-note">还没有书签。翻到想记住的页面，添加一个。</p>
+          <p className="outline-note">暂无书签</p>
         ) : (
           <ul className="bookmark-list">
             {ordered.map((bookmark) => (

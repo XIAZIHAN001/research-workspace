@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { pageOfDestination } from './pdfDestination';
 import type { PDFDocumentProxy } from './pdfjs';
 
 /**
@@ -94,26 +95,6 @@ async function mapNodes(
       return { id, title, page, children };
     }),
   );
-}
-
-async function pageOfDestination(
-  doc: PDFDocumentProxy,
-  dest: string | readonly unknown[] | null,
-): Promise<number | null> {
-  if (dest === null) return null;
-  try {
-    const explicit: unknown = typeof dest === 'string' ? await doc.getDestination(dest) : dest;
-    if (!Array.isArray(explicit) || explicit.length === 0) return null;
-    const first = explicit[0] as Parameters<PDFDocumentProxy['getPageIndex']>[0] | null;
-    // A number here is not a page reference; pdf.js normalises destinations to references and
-    // guessing at a numeric index would send the reader to an arbitrary page.
-    if (first === null || typeof first !== 'object') return null;
-    const index = await doc.getPageIndex(first);
-    if (!Number.isInteger(index) || index < 0 || index >= doc.numPages) return null;
-    return index + 1;
-  } catch {
-    return null;
-  }
 }
 
 /** The outline entry whose page is the last one at or before `page`, depth-first. */

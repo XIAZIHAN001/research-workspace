@@ -8,11 +8,16 @@ import {
 import type { Bookmark } from './bookmark';
 import type { GlossaryEntry } from './glossary';
 import {
+  isCitedWorkRole,
   isReadingStatus,
+  MAX_CITED_WORKS,
   normalizeTags,
   type Paper,
   type ReadingStatus,
   type PaperSummary,
+  type PaperKnowledgeBrief,
+  type CitedWorkItem,
+  type PaperCitedWorksBrief,
 } from './papers';
 import type { PaperPdf, PaperReading } from './pdfFile';
 import type { Project } from './project';
@@ -203,6 +208,28 @@ function parsePaperSummary(value: unknown): PaperSummary | undefined {
   return summary;
 }
 
+/**
+ * A malformed knowledge brief is dropped like a malformed summary card: the record survives,
+ * the derived text does not. `outlineMap` and the origin hash are optional inside it.
+ */
+function parsePaperKnowledgeBrief(value: unknown): PaperKnowledgeBrief | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) return undefined;
+  const { text, provider, providerLabel, model, online, createdAt } = value;
+  if (typeof text !== 'string' || text === '') return undefined;
+  if (typeof provider !== 'string' || typeof providerLabel !== 'string') return undefined;
+  if (typeof model !== 'string' || typeof online !== 'boolean') return undefined;
+  if (typeof createdAt !== 'number') return undefined;
+  const brief: PaperKnowledgeBrief = { text, provider, providerLabel, model, online, createdAt };
+  if (typeof value.outlineMap === 'string' && value.outlineMap !== '') {
+    brief.outlineMap = value.outlineMap;
+  }
+  if (typeof value.pdfSha256 === 'string' && /^[0-9a-f]{64}$/.test(value.pdfSha256)) {
+    brief.pdfSha256 = value.pdfSha256;
+  }
+  return brief;
+}
+
 function parsePaper(value: unknown): Paper | null {
   if (!isRecord(value)) return null;
   const {
@@ -217,6 +244,8 @@ function parsePaper(value: unknown): Paper | null {
     tags,
     status,
     summary,
+    knowledgeBrief,
+    citedWorks,
     createdAt,
     updatedAt,
   } = value;
@@ -238,7 +267,72 @@ function parsePaper(value: unknown): Paper | null {
   if (parsedStatus !== undefined) paper.status = parsedStatus;
   const parsedSummary = parsePaperSummary(summary);
   if (parsedSummary !== undefined) paper.summary = parsedSummary;
+  const parsedBrief = parsePaperKnowledgeBrief(knowledgeBrief);
+  if (parsedBrief !== undefined) paper.knowledgeBrief = parsedBrief;
+  const parsedCitedWorks = parsePaperCitedWorksBrief(citedWorks);
+  if (parsedCitedWorks !== undefined) paper.citedWorks = parsedCitedWorks;
   return paper;
+}
+
+/**
+ * A malformed cited-works brief is dropped like a malformed brief card: the record survives,
+ * the derived material does not. Items whose required fields are missing are filtered out
+ * rather than failing the whole brief, and an empty item list fails the brief entirely.
+ */
+function parsePaperCitedWorksBrief(value: unknown): PaperCitedWorksBrief | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) return undefined;
+  const { items, provider, providerLabel, model, online, createdAt } = value;
+  if (!Array.isArray(items)) return undefined;
+  if (typeof provider !== 'string' || typeof providerLabel !== 'string') return undefined;
+  if (typeof model !== 'string' || typeof online !== 'boolean') return undefined;
+  if (typeof createdAt !== 'number') return undefined;
+  const parsed: CitedWorkItem[] = [];
+  for (const entry of items.slice(0, MAX_CITED_WORKS)) {
+    if (!isRecord(entry)) continue;
+    const { refKey, title, role, relevantMechanism, differenceFromCurrent, citedPages } = entry;
+    if (typeof refKey !== 'string' || refKey === '') continue;
+    if (typeof title !== 'string' || title === '') continue;
+    if (!isCitedWorkRole(role)) continue;
+    if (typeof relevantMechanism !== 'string' || typeof differenceFromCurrent !== 'string') {
+      continue;
+    }
+    if (!Array.isArray(citedPages) || !citedPages.every((page) => typeof page === 'number')) {
+      continue;
+    }
+    const item: CitedWorkItem = {
+      refKey,
+      title,
+      role,
+      relevantMechanism,
+      differenceFromCurrent,
+      citedPages: [...new Set(citedPages.filter((page) => Number.isInteger(page) && page >= 1))]
+        .sort((one, other) => one - other)
+        .slice(0, 99),
+      sourceBasis:
+        entry.sourceBasis === 'abstract-and-context' ? 'abstract-and-context' : 'context-only',
+    };
+    if (Array.isArray(entry.authors) && entry.authors.every((a) => typeof a === 'string')) {
+      item.authors = entry.authors;
+    }
+    if (typeof entry.year === 'number') item.year = entry.year;
+    if (typeof entry.doi === 'string') item.doi = entry.doi;
+    if (typeof entry.arxivId === 'string') item.arxivId = entry.arxivId;
+    parsed.push(item);
+  }
+  if (parsed.length === 0) return undefined;
+  const brief: PaperCitedWorksBrief = {
+    items: parsed,
+    provider,
+    providerLabel,
+    model,
+    online,
+    createdAt,
+  };
+  if (typeof value.pdfSha256 === 'string' && /^[0-9a-f]{64}$/.test(value.pdfSha256)) {
+    brief.pdfSha256 = value.pdfSha256;
+  }
+  return brief;
 }
 
 function parseProject(value: unknown): Project | null {

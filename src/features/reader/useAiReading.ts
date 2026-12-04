@@ -7,6 +7,8 @@ import type {
   AiFailure,
   AiHistoryTurn,
   AiMode,
+  AiPromptPrefs,
+  AiReasoningEffort,
 } from '../../services/ai/types';
 import type { SelectionAnchor } from './selection';
 import type { SelectionFragmentation } from './layout';
@@ -53,6 +55,37 @@ export interface AiSource {
    * which case the request falls back to the current page alone.
    */
   documentPages: readonly DocumentPageText[];
+  /**
+   * The paper's pre-generated knowledge brief, when one exists and matches this file.
+   *
+   * Passed through to the context builder unchanged; a stale brief (the PDF was replaced) is
+   * simply absent here, and the request falls back to page-level context.
+   */
+  knowledgeBrief?: string;
+  /**
+   * 核心被引文献的定向精要（紧凑文本），当论文上有一份与当前文件匹配的精要时提供。
+   *
+   * 与知识背景同样只做透传：过期精要（PDF 已更换）在这里就是缺席，请求退回页级上下文。
+   */
+  citedWorks?: string;
+  /** 本次提问是否允许模型先补一小节领域前置知识。默认关闭，行为与旧契约一致。 */
+  includePrerequisites?: boolean;
+  /** 本次提问的思考程度；缺省跟随服务配置。 */
+  reasoningEffort?: AiReasoningEffort;
+  /** 本次提问的回复偏好（语言/详略/格式/风格/领域），由调用方合并好再传入。 */
+  promptPrefs?: AiPromptPrefs;
+}
+
+/**
+ * 提问时刻的偏好快照。
+ *
+ * 开关是面板级的，但一次追问沿用会话开始时的 source——追问发出前把当前偏好合并
+ * 进去，改动才会对追问与重试同样生效，而不是只对下一次全新提问生效。
+ */
+export interface AiAskPrefs {
+  includePrerequisites?: boolean;
+  reasoningEffort?: AiReasoningEffort;
+  promptPrefs?: AiPromptPrefs;
 }
 
 export interface AiTurn {
@@ -143,6 +176,11 @@ export function useAiReading(client: AiAskClient = DEFAULT_CLIENT) {
         history: historyOf(previous),
         layoutNotice: source.layoutNotice,
         documentPages: source.documentPages,
+        knowledgeBrief: source.knowledgeBrief,
+        citedWorks: source.citedWorks,
+        includePrerequisites: source.includePrerequisites,
+        reasoningEffort: source.reasoningEffort,
+        promptPrefs: source.promptPrefs,
       });
 
       const sequence = ++requestSeq.current;
@@ -201,22 +239,44 @@ export function useAiReading(client: AiAskClient = DEFAULT_CLIENT) {
     [run],
   );
 
+  /** Merges the panel's current preferences into a source captured earlier in the session. */
+  const withPrefs = useCallback(
+    (source: AiSource, prefs?: AiAskPrefs): AiSource =>
+      prefs === undefined
+        ? source
+        : {
+            ...source,
+            includePrerequisites: prefs.includePrerequisites,
+            reasoningEffort: prefs.reasoningEffort,
+            promptPrefs: prefs.promptPrefs,
+          },
+    [],
+  );
+
   /** Continues the current conversation, sending the earlier turns as context. */
   const followUp = useCallback(
-    (question: string) => {
+    (question: string, prefs?: AiAskPrefs) => {
       if (session === null) return;
-      void run(session.source, 'ask', question, session.turns);
+      void run(withPrefs(session.source, prefs), 'ask', question, session.turns);
     },
-    [run, session],
+    [run, session, withPrefs],
   );
 
   /** Retries the last failed question without adding a turn of its own. */
-  const retry = useCallback(() => {
-    if (session === null) return;
-    const last = session.turns.at(-1);
-    if (last === undefined) return;
-    void run(session.source, last.mode, last.question, session.turns.slice(0, -1));
-  }, [run, session]);
+  const retry = useCallback(
+    (prefs?: AiAskPrefs) => {
+      if (session === null) return;
+      const last = session.turns.at(-1);
+      if (last === undefined) return;
+      void run(
+        withPrefs(session.source, prefs),
+        last.mode,
+        last.question,
+        session.turns.slice(0, -1),
+      );
+    },
+    [run, session, withPrefs],
+  );
 
   const clear = useCallback(() => {
     cancel();

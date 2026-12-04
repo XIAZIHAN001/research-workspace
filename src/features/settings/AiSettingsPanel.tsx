@@ -13,7 +13,8 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { providerModeLabel } from '../ai/providerLabel';
 import { fetchAiHealth } from '../../services/ai/client';
-import type { AiHealth } from '../../services/ai/types';
+import type { AiHealth, AiPromptPrefs } from '../../services/ai/types';
+import { sanitizeDomain, useAiPromptPrefs } from '../ai/aiPromptPrefs';
 import {
   AI_MODE_EVENT,
   deleteAiApiKey,
@@ -34,6 +35,7 @@ import {
   type AiSettings,
   type DesktopAiStatus,
 } from '../../services/desktop/aiService';
+import { isMacOS } from '../../services/desktop/platform';
 
 type Note = { kind: 'success' | 'warning' | 'error'; text: string; savedSubject?: string };
 
@@ -97,11 +99,12 @@ const FALLBACK_PROVIDERS: readonly AiProviderPreset[] = [
   },
 ];
 
+/** 思考强度档位直接按 API 的原生取值标定（reasoning_effort），不做转译。 */
 const EFFORT_LABELS: Record<AiReasoningEffort, string> = {
-  none: '关闭（最快，不思考）',
-  low: '低（默认）',
-  high: '高',
-  max: '最高（最慢，消耗最多）',
+  none: 'none（关闭思考）',
+  low: 'low（默认）',
+  high: 'high',
+  max: 'max（最慢、消耗最多）',
 };
 
 const EFFORT_OPTIONS: readonly ChoiceOption<AiReasoningEffort>[] = (
@@ -269,6 +272,43 @@ function Choice<T extends string>({ label, value, options, disabled, onChange }:
 function formatCny(value: number): string {
   if (value > 0 && value < 0.0001) return '< ¥0.0001';
   return `¥${value.toFixed(4)}`;
+}
+
+/** 一行紧凑分段控件：与 Choice 同层级，但只占一行，适合 3–4 个短档位。 */
+function SegmentRow<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly { value: T; label: string }[];
+  onChange: (value: T) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="ai-segments" role="group" aria-labelledby={`${id}-label`}>
+      <span id={`${id}-label`} className="ai-segments__label">
+        {label}
+      </span>
+      <div className="ai-segments__options">
+        {options.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            className="ai-segment"
+            aria-pressed={option.value === value}
+            onClick={() => {
+              onChange(option.value);
+            }}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 function sameSettings(a: AiSettings, b: AiSettings): boolean {
@@ -806,7 +846,9 @@ export function AiSettingsPanel() {
               ) : credentialReady ? (
                 <>
                   <ShieldCheck size={14} aria-hidden="true" /> {currentProviderLabel} 已配置：
-                  保存在 Windows 凭据管理器，应用无法读回明文。
+                  {isMacOS()
+                    ? '保存在 macOS 钥匙串，应用无法读回明文。'
+                    : '保存在 Windows 凭据管理器，应用无法读回明文。'}
                 </>
               ) : (
                 <>
@@ -1180,6 +1222,96 @@ export function AiSettingsPanel() {
           {visibleNote.text}
         </p>
       )}
+
+      <AiPromptPrefsSection />
+    </section>
+  );
+}
+
+/**
+ * 设置 → AI 服务 ›「回复与提示词偏好」。
+ *
+ * 这些偏好只影响回答的呈现方式（语言、详略、格式、风格、领域视角），随每次提问
+ * 一起发送并由服务端白名单校验；它们不属于运行模式或凭据，浏览器版同样可用。
+ * 与阅读器 AI 面板共享同一份 localStorage 与变更事件，两处实时同步。
+ */
+export function AiPromptPrefsSection() {
+  const { prefs, update } = useAiPromptPrefs();
+  const patch = (part: Partial<AiPromptPrefs>): void => {
+    update({ ...prefs, ...part });
+  };
+
+  return (
+    <section className="settings-section" aria-labelledby="ai-prefs-title">
+      <h3 id="ai-prefs-title" className="settings-section-title">
+        回复与提示词偏好
+      </h3>
+      <p className="ai-settings__hint">
+        只调整回答的呈现方式，不改引用校验与防注入规则；设置会即时生效并与阅读器 AI 面板同步。
+      </p>
+      <div className="ai-settings__budget">
+        <SegmentRow
+          label="输出语言"
+          value={prefs.language}
+          options={[
+            { value: 'zh', label: '简体中文' },
+            { value: 'en', label: 'English' },
+            { value: 'bilingual', label: '双语' },
+          ]}
+          onChange={(language) => {
+            patch({ language });
+          }}
+        />
+        <SegmentRow
+          label="详细程度"
+          value={prefs.detail}
+          options={[
+            { value: 'brief', label: '极简' },
+            { value: 'standard', label: '标准' },
+            { value: 'deep', label: '深度' },
+          ]}
+          onChange={(detail) => {
+            patch({ detail });
+          }}
+        />
+        <SegmentRow
+          label="输出格式"
+          value={prefs.format}
+          options={[
+            { value: 'structured', label: '分点结构' },
+            { value: 'prose', label: '连贯段落' },
+            { value: 'tldr', label: '先结论' },
+          ]}
+          onChange={(format) => {
+            patch({ format });
+          }}
+        />
+        <SegmentRow
+          label="讲解风格"
+          value={prefs.tone}
+          options={[
+            { value: 'concise', label: '精炼' },
+            { value: 'intuitive', label: '通俗' },
+            { value: 'rigorous', label: '严谨' },
+          ]}
+          onChange={(tone) => {
+            patch({ tone });
+          }}
+        />
+      </div>
+      <label className="ai-settings__field">
+        <span>领域视角</span>
+        <input
+          type="text"
+          value={prefs.domain}
+          maxLength={40}
+          spellCheck={false}
+          placeholder="自动识别（如：计算机系统、深度学习）"
+          onChange={(event) => {
+            patch({ domain: sanitizeDomain(event.target.value) });
+          }}
+        />
+      </label>
     </section>
   );
 }

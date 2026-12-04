@@ -1,7 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import type { PaperCitedWorksBrief, PaperSummary } from '../../domain/papers';
 import { createAnnotation } from '../../domain/annotation';
 import { createBookmark } from '../../domain/bookmark';
+import type { CitedWorkCandidate } from './citedWorks';
 import { OutlinePanel } from './OutlinePanel';
 import type { OutlineEntry, PdfOutlineState } from './usePdfOutline';
 
@@ -67,9 +69,9 @@ describe('OutlinePanel', () => {
     expect(screen.queryByRole('button', { name: /旧文件里的笔记/ })).toBeNull();
   });
 
-  it('says so when the PDF has no outline', () => {
+  it('stays quiet when the PDF has no outline', () => {
     renderPanel({ status: 'ready', items: [] }, 1);
-    expect(screen.getByText('这份 PDF 没有目录。')).toBeTruthy();
+    expect(screen.queryByText(/没有目录/)).toBeNull();
   });
 
   it('shows a loading message while the outline is read', () => {
@@ -157,5 +159,206 @@ describe('OutlinePanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '为第 3 页添加书签' }));
     expect(onAddBookmark).toHaveBeenCalledWith('');
+  });
+
+  describe('摘要卡 section', () => {
+    const summary: PaperSummary = {
+      text: '问题：……方法：……结论：……',
+      provider: 'mock',
+      providerLabel: '本地模拟',
+      model: 'mock-1',
+      online: false,
+      createdAt: 1700000000000,
+    };
+
+    it('opens the confirm step with reachable 开始生成/取消 buttons', () => {
+      const onGenerateSummary = vi.fn();
+      render(
+        <OutlinePanel
+          outline={outline}
+          currentPage={1}
+          onJump={vi.fn()}
+          onClose={vi.fn()}
+          summaryScope={{ pagesSent: 13, pagesTotal: 13, truncated: false }}
+          onGenerateSummary={onGenerateSummary}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: '生成' }));
+      // These buttons sit outside any directory row: they must NOT ride the hover-only
+      // mark-action styling (the regression that hid them and bricked the feature).
+      expect(screen.getByRole('button', { name: '开始生成' })).toBeVisible();
+      expect(screen.getByRole('button', { name: '取消' })).toBeVisible();
+      fireEvent.click(screen.getByRole('button', { name: '开始生成' }));
+      expect(onGenerateSummary).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('button', { name: '生成' })).toBeInTheDocument();
+    });
+
+    it('keeps 重新生成/移除 reachable once a card exists', () => {
+      render(
+        <OutlinePanel
+          outline={outline}
+          currentPage={1}
+          onJump={vi.fn()}
+          onClose={vi.fn()}
+          summary={summary}
+          onClearSummary={vi.fn()}
+        />,
+      );
+      expect(screen.getByRole('button', { name: /重新生成/ })).toBeVisible();
+      expect(screen.getByRole('button', { name: '移除' })).toBeVisible();
+    });
+  });
+
+  describe('核心引用 section', () => {
+    const candidate = (n: number): CitedWorkCandidate => ({
+      ref: {
+        refKey: `[${String(n)}]`,
+        title: `被引论文 ${String(n)} 的标题`,
+        year: 2018,
+        raw: `[${String(n)}] Someone (2018). 被引论文 ${String(n)} 的标题.`,
+      },
+      mentionCount: n,
+      citedPages: [1, Math.min(n, 12)],
+      contexts: [`第 ${String(n)} 条文献在正文里的引用语境。`],
+      score: n,
+    });
+
+    const tenCandidates = (): CitedWorkCandidate[] =>
+      Array.from({ length: 10 }, (_unused, index) => candidate(index + 1));
+
+    const brief = (): PaperCitedWorksBrief => ({
+      items: [
+        {
+          refKey: '[12]',
+          title: 'Navigable small-world graphs',
+          year: 2018,
+          citedPages: [1, 2, 7],
+          role: 'predecessor',
+          relevantMechanism: '分层图上的贪心搜索。',
+          differenceFromCurrent: '本文把构图并行化。',
+          sourceBasis: 'abstract-and-context',
+        },
+        {
+          refKey: '[3]',
+          title: 'A survey without an abstract',
+          citedPages: [3],
+          role: 'related',
+          relevantMechanism: '综述了主要分支。',
+          differenceFromCurrent: '本文针对图分支。',
+          sourceBasis: 'context-only',
+        },
+      ],
+      provider: 'mock',
+      providerLabel: '本地模拟',
+      model: 'mock-1',
+      online: false,
+      createdAt: 1700000000000,
+    });
+
+    it('offers the local identification from a single compact row', () => {
+      const onIdentify = vi.fn();
+      render(
+        <OutlinePanel
+          outline={outline}
+          currentPage={1}
+          onJump={vi.fn()}
+          onClose={vi.fn()}
+          onIdentifyCitedWorks={onIdentify}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: '识别核心引用' }));
+      expect(onIdentify).toHaveBeenCalledTimes(1);
+    });
+
+    it('checks the first six candidates by default and sends the picked keys', () => {
+      const onGenerate = vi.fn();
+      const onCancel = vi.fn();
+      render(
+        <OutlinePanel
+          outline={outline}
+          currentPage={1}
+          onJump={vi.fn()}
+          onClose={vi.fn()}
+          citedWorksCandidates={tenCandidates()}
+          onIdentifyCitedWorks={vi.fn()}
+          onGenerateCitedWorks={onGenerate}
+          onCancelCitedWorks={onCancel}
+        />,
+      );
+      const boxes = screen.getAllByRole('checkbox');
+      expect(boxes).toHaveLength(10);
+      expect(boxes.filter((box) => (box as HTMLInputElement).checked)).toHaveLength(6);
+      expect(screen.getByText(/引用 3 次 · p\.1, 3/)).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: '生成精要（已选 6 篇）' }));
+      expect(onGenerate).toHaveBeenCalledTimes(1);
+      expect(onGenerate.mock.calls[0]?.[0]).toHaveLength(6);
+      fireEvent.click(screen.getByRole('button', { name: '取消' }));
+      expect(onCancel).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets the reader tick a candidate beyond the default six', () => {
+      const onGenerate = vi.fn();
+      render(
+        <OutlinePanel
+          outline={outline}
+          currentPage={1}
+          onJump={vi.fn()}
+          onClose={vi.fn()}
+          citedWorksCandidates={tenCandidates()}
+          onIdentifyCitedWorks={vi.fn()}
+          onGenerateCitedWorks={onGenerate}
+        />,
+      );
+      const seventh = screen.getAllByRole('checkbox')[6];
+      expect(seventh).toBeDefined();
+      expect((seventh as HTMLInputElement).checked).toBe(false);
+      fireEvent.click(seventh as HTMLInputElement);
+      fireEvent.click(screen.getByRole('button', { name: '生成精要（已选 7 篇）' }));
+      expect(onGenerate.mock.calls[0]?.[0]).toContain('[7]');
+    });
+
+    it('shows the generated brief with role badges, page jumps and the related-paper action', () => {
+      const onJump = vi.fn();
+      const onAddCitedWork = vi.fn();
+      const onClear = vi.fn();
+      render(
+        <OutlinePanel
+          outline={outline}
+          currentPage={1}
+          onJump={onJump}
+          onClose={vi.fn()}
+          citedWorks={brief()}
+          onIdentifyCitedWorks={vi.fn()}
+          onClearCitedWorks={onClear}
+          onAddCitedWork={onAddCitedWork}
+        />,
+      );
+      expect(screen.getByText('前身方法')).toBeTruthy();
+      expect(screen.getByText('相关工作')).toBeTruthy();
+      expect(screen.getByText(/Navigable small-world graphs/)).toBeTruthy();
+      expect(screen.getAllByText('仅依本文语境')).toHaveLength(1);
+      // 页码标签回到正文引用处。
+      fireEvent.click(screen.getByRole('button', { name: 'p.7' }));
+      expect(onJump).toHaveBeenCalledWith(7);
+      fireEvent.click(screen.getAllByRole('button', { name: /加入关联论文/ })[0] as HTMLElement);
+      expect(onAddCitedWork).toHaveBeenCalledWith(expect.objectContaining({ refKey: '[12]' }));
+      fireEvent.click(screen.getByRole('button', { name: '清除' }));
+      expect(onClear).toHaveBeenCalledTimes(1);
+    });
+
+    it('flags a brief generated from another PDF file', () => {
+      render(
+        <OutlinePanel
+          outline={outline}
+          currentPage={1}
+          onJump={vi.fn()}
+          onClose={vi.fn()}
+          citedWorks={brief()}
+          citedWorksStale
+          onIdentifyCitedWorks={vi.fn()}
+        />,
+      );
+      expect(screen.getByText(/PDF 已更换，建议重新生成/)).toBeTruthy();
+    });
   });
 });

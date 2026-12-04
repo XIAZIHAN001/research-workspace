@@ -4,6 +4,7 @@ import type { useAvatar } from '../home/useAvatar';
 import { clearRecoveryCopies } from '../../services/recoveryCleanup';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { formatBytes } from '../../ui/format';
+import { formatShortcut } from '../../services/desktop/platform';
 import { PROFILE_NAME_MAX } from './useProfileName';
 
 interface ProfilePanelProps {
@@ -14,15 +15,27 @@ interface ProfilePanelProps {
   avatar: ReturnType<typeof useAvatar>;
 }
 
-const SHORTCUTS: readonly { keys: string; action: string }[] = [
-  { keys: 'Ctrl / Cmd + K', action: '全局检索' },
-  { keys: 'Ctrl / Cmd + F', action: '在论文内查找' },
-  { keys: 'Enter / Shift + Enter', action: '下一个 / 上一个查找结果' },
-  { keys: 'Esc', action: '关闭查找或对话框' },
-  { keys: 'Alt + ← / →', action: '回到上一个 / 下一个阅读位置' },
-  { keys: '页码框 Enter', action: '跳到输入的页' },
-  { keys: '分隔条 ← / →', action: '调整侧栏与面板宽度' },
-];
+function shortcutList(): readonly { keys: string; action: string }[] {
+  const mod = (key: string) => formatShortcut(key, { macSpace: true });
+  return [
+    { keys: mod('K'), action: '全局检索' },
+    { keys: mod('F'), action: '在论文内查找' },
+    { keys: 'Enter / Shift + Enter', action: '下一个 / 上一个查找结果' },
+    { keys: 'Esc', action: '关闭查找或对话框' },
+    {
+      keys: `${formatShortcut('←', { alt: true })} / ${formatShortcut('→', { alt: true })}`,
+      action: '回到上一个 / 下一个阅读位置',
+    },
+    {
+      keys: `${mod('=')} / ${mod('-')}`,
+      action: '缩放论文；阅读器外调整界面字号',
+    },
+    { keys: mod('0'), action: '适应宽度 / 复位字号' },
+    { keys: mod('\\'), action: '显示 / 隐藏侧栏' },
+    { keys: '页码框 Enter', action: '跳到输入的页' },
+    { keys: '分隔条 ← / →', action: '调整侧栏与面板宽度' },
+  ];
+}
 
 /**
  * Settings › Profile: the reader's own name, the app's version, and what is on this machine.
@@ -88,7 +101,9 @@ export function ProfilePanel({ name, onName, stats, avatar }: ProfilePanelProps)
         <div className="settings-row">
           <div className="settings-row-text">
             <h3 className="settings-row-title">昵称</h3>
-            <p className="settings-row-hint">显示在侧栏左下角。最多 {PROFILE_NAME_MAX} 个字。</p>
+            <p className="settings-row-hint">
+              仅保存在本机，用于个人标识。最多 {PROFILE_NAME_MAX} 个字。
+            </p>
           </div>
           <label className="settings-field">
             <span className="sr-only">昵称</span>
@@ -113,7 +128,7 @@ export function ProfilePanel({ name, onName, stats, avatar }: ProfilePanelProps)
           <div className="settings-row-text">
             <h3 className="settings-row-title">头像</h3>
             <p className="settings-row-hint">
-              显示在侧栏左下角。支持 PNG、JPEG、WebP 或 SVG，最大 1 MB。
+              仅保存在本机，用于个人标识。支持 PNG、JPEG、WebP 或 SVG，最大 1 MB。
             </p>
           </div>
           <AvatarPicker
@@ -168,7 +183,7 @@ export function ProfilePanel({ name, onName, stats, avatar }: ProfilePanelProps)
       <div className="settings-section">
         <h3 className="settings-section-title">快捷键</h3>
         <dl className="shortcut-list">
-          {SHORTCUTS.map((shortcut) => (
+          {shortcutList().map((shortcut) => (
             <div key={shortcut.keys} className="shortcut-row">
               <dt>{shortcut.keys}</dt>
               <dd>{shortcut.action}</dd>

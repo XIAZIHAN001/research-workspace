@@ -49,6 +49,14 @@ export function useSidebar() {
     [narrow],
   );
 
+  const toggle = useCallback(() => {
+    if (narrow) {
+      setOverlayOpen((value) => !value);
+      return;
+    }
+    setWideOpen((value) => !value);
+  }, [narrow]);
+
   const setWidthRaw = useCallback((next: number) => {
     setWidthState(next);
     writeItem(SIDEBAR_WIDTH_STORAGE_KEY, String(next));
@@ -144,5 +152,5 @@ export function useSidebar() {
     setWidthRaw(SIDEBAR_DEFAULT_WIDTH);
   }, [setWidthRaw]);
 
-  return { open, narrow, setOpen, width, setWidth, startResize, nudgeWidth, resetWidth };
+  return { open, narrow, setOpen, toggle, width, setWidth, startResize, nudgeWidth, resetWidth };
 }

@@ -38,12 +38,12 @@ export function parsePaperMode(raw: string | null): PaperMode {
 /**
  * Which palette to render with.
  *
- * `auto` follows the application theme, so a reader who switched the whole app to dark gets a
- * dark page instead of a white rectangle glowing in the middle of it. A manual choice wins and
- * is remembered.
+ * `auto` follows the application theme: a light app gets a clean white page, and a reader who
+ * switched the whole app to dark gets a dark page instead of a white rectangle glowing in the
+ * middle of it. Warm paper stays a manual choice. A manual choice wins and is remembered.
  */
 export function resolvePaperMode(pref: PaperMode, appTheme: 'light' | 'dark'): PaperPalette {
-  if (pref === 'auto') return appTheme === 'dark' ? 'dark' : 'warm';
+  if (pref === 'auto') return appTheme === 'dark' ? 'dark' : 'original';
   return pref;
 }
 

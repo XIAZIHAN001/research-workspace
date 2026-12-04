@@ -24,6 +24,107 @@ export interface PaperSummary {
 
 export const MAX_SUMMARY_LENGTH = 6000;
 
+/**
+ * A pre-generated, whole-document knowledge background ("Knowledge Brief").
+ *
+ * It is the model's own structured reading of the entire paper — the argument's arc, a chapter
+ * map with page ranges, the terminology, the methods and conclusions — written once and kept on
+ * the paper. Unlike the summary card it is *working context*: every AI question attaches it as
+ * the highest-priority background passage, so a question about chapter 12 of a 300-page book is
+ * answered against the whole book rather than against whichever pages fit a character budget.
+ *
+ * `pdfSha256` records the file the brief was generated from; a replaced PDF makes the brief
+ * stale (kept, but flagged for regeneration) instead of silently describing the wrong text.
+ */
+export interface PaperKnowledgeBrief {
+  text: string;
+  /** Compact chapter map with page ranges, derived from the PDF outline when one exists. */
+  outlineMap?: string;
+  /** The file the brief was generated from. Absent on briefs written before this was tracked. */
+  pdfSha256?: string;
+  provider: string;
+  providerLabel: string;
+  model: string;
+  online: boolean;
+  createdAt: number;
+}
+
+export const MAX_BRIEF_LENGTH = 8000;
+
+/**
+ * 被引文献在当前论文论证结构中的角色。
+ *
+ * 不是论文自己的分类学，而是精读时最有用的五种关系：它是不是这篇论文的前身方法、
+ * 立论所依赖的理论基础、实验对比的主要基线、被直接复用的组件，还是并列的相关工作。
+ */
+export const CITED_WORK_ROLES = [
+  'predecessor',
+  'foundation',
+  'baseline',
+  'component',
+  'related',
+] as const;
+export type CitedWorkRole = (typeof CITED_WORK_ROLES)[number];
+
+export const CITED_WORK_ROLE_LABEL: Record<CitedWorkRole, string> = {
+  predecessor: '前身方法',
+  foundation: '理论基础',
+  baseline: '主要基线',
+  component: '复用组件',
+  related: '相关工作',
+};
+
+export function isCitedWorkRole(value: unknown): value is CitedWorkRole {
+  return typeof value === 'string' && CITED_WORK_ROLES.includes(value as CitedWorkRole);
+}
+
+/**
+ * 一条核心被引文献的定向精要。
+ *
+ * 它不是被引论文的全文摘要——`relevantMechanism` 只写与当前论文直接衔接的机制，
+ * `differenceFromCurrent` 只写本文相对它的改进或差异。`sourceBasis` 记录结论的依据：
+ * 拉取到了外部摘要（abstract-and-context），还是只依据本文的引用语境（context-only）。
+ * 后者的条目禁止携带语境之外的细节，面板会轻标提醒。
+ */
+export interface CitedWorkItem {
+  /** 正文引用编号，如 "[12]"，或作者年份型的短键如 "Malkov2014"。 */
+  refKey: string;
+  title: string;
+  authors?: string[];
+  year?: number;
+  doi?: string;
+  arxivId?: string;
+  /** 当前论文中引用该文献的页码，升序去重。 */
+  citedPages: number[];
+  role: CitedWorkRole;
+  /** 与当前论文直接相关的核心机制（2–3 句）。 */
+  relevantMechanism: string;
+  /** 本文相对它的核心改进或差异（1–2 句）。 */
+  differenceFromCurrent: string;
+  sourceBasis: 'abstract-and-context' | 'context-only';
+}
+
+/**
+ * 一篇论文的「核心引用定向精要」，与 Knowledge Brief 同型的持久化产物。
+ *
+ * `pdfSha256` 记录生成时的文件；PDF 被替换后精要保留但标注过期，
+ * 引用语境描述的已经是另一份文本。
+ */
+export interface PaperCitedWorksBrief {
+  items: CitedWorkItem[];
+  pdfSha256?: string;
+  provider: string;
+  providerLabel: string;
+  model: string;
+  online: boolean;
+  createdAt: number;
+}
+
+/** 一份精要最多记录的文献数：识别 Top 10，面板默认勾选前 6。 */
+export const MAX_CITED_WORKS = 12;
+/** 单条机制/差异说明的上限，防止一次离谱回答把整份精要撑爆。 */
+export const MAX_CITED_WORK_FIELD_CHARS = 1200;
+
 /** Where a paper is in the reading queue. Absence on a paper means `unread`. */
 export const READING_STATUSES = ['unread', 'reading', 'done'] as const;
 export type ReadingStatus = (typeof READING_STATUSES)[number];
@@ -92,6 +193,10 @@ export interface Paper {
   status?: ReadingStatus;
   /** The AI summary card, kept until the reader regenerates or clears it. */
   summary?: PaperSummary;
+  /** The whole-document knowledge background attached to every AI question while it is fresh. */
+  knowledgeBrief?: PaperKnowledgeBrief;
+  /** 核心被引文献的定向精要，随 AI 上下文注入，直到重新生成或清除。 */
+  citedWorks?: PaperCitedWorksBrief;
   /** Epoch milliseconds. */
   createdAt: number;
   /** Epoch milliseconds. */
@@ -129,6 +234,10 @@ export interface PaperEdit {
   status?: ReadingStatus | null;
   /** Sets or clears the summary card; `undefined` leaves it alone. */
   summary?: PaperSummary | null;
+  /** Sets or clears the whole-document knowledge brief; `undefined` leaves it alone. */
+  knowledgeBrief?: PaperKnowledgeBrief | null;
+  /** Sets or clears the cited-works brief; `undefined` leaves it alone. */
+  citedWorks?: PaperCitedWorksBrief | null;
 }
 
 export type PaperEditFailure =
@@ -298,6 +407,27 @@ export function applyPaperEdit(
     if (edit.summary === null) delete updated.summary;
     else
       updated.summary = { ...edit.summary, text: edit.summary.text.slice(0, MAX_SUMMARY_LENGTH) };
+  }
+  if (edit.knowledgeBrief !== undefined) {
+    if (edit.knowledgeBrief === null) delete updated.knowledgeBrief;
+    else
+      updated.knowledgeBrief = {
+        ...edit.knowledgeBrief,
+        text: edit.knowledgeBrief.text.slice(0, MAX_BRIEF_LENGTH),
+      };
+  }
+  if (edit.citedWorks !== undefined) {
+    if (edit.citedWorks === null) delete updated.citedWorks;
+    else
+      updated.citedWorks = {
+        ...edit.citedWorks,
+        items: edit.citedWorks.items.slice(0, MAX_CITED_WORKS).map((item) => ({
+          ...item,
+          citedPages: [...item.citedPages].slice(0, 99),
+          relevantMechanism: item.relevantMechanism.slice(0, MAX_CITED_WORK_FIELD_CHARS),
+          differenceFromCurrent: item.differenceFromCurrent.slice(0, MAX_CITED_WORK_FIELD_CHARS),
+        })),
+      };
   }
 
   if (papersEqual(current, updated)) return { ok: true, paper: current };

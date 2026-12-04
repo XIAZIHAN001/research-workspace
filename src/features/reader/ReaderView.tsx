@@ -5,15 +5,18 @@ import {
   ListTree,
   Maximize2,
   Network,
+  PanelLeftOpen,
   Redo2,
   Search,
   Sparkles,
   Undo2,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
+import { desktopDragRegion, formatShortcut } from '../../services/desktop/platform';
 import type {
   Annotation,
   AnnotationEdit,
@@ -23,7 +26,12 @@ import type {
 import type { DifficultySuggestion } from '../../domain/difficulty';
 import type { Bookmark as BookmarkEntry } from '../../domain/bookmark';
 import { buildNotesMarkdown, notesFileName } from '../../domain/notesMarkdown';
-import type { Paper } from '../../domain/papers';
+import type {
+  Paper,
+  PaperKnowledgeBrief,
+  PaperCitedWorksBrief,
+  CitedWorkItem,
+} from '../../domain/papers';
 import type { Project } from '../../domain/project';
 import type { PdfBlobStore } from '../../services/pdfStore';
 import { makeId } from '../../services/ids';
@@ -35,6 +43,8 @@ import {
   PANEL_MIN_WIDTH,
   PANEL_WIDTH_STORAGE_KEY,
   READER_OVERLAY_QUERY,
+  AI_PREREQUISITES_STORAGE_KEY,
+  AI_EFFORT_STORAGE_KEY,
 } from '../../app/config';
 import {
   LAYOUT_CHANGE_EVENT,
@@ -45,7 +55,15 @@ import {
   type LayoutPreset,
 } from '../../app/layoutPrefs';
 import { askAi, fetchAiHealth } from '../../services/ai/client';
-import type { AiCitation, AiHealth, AiMode } from '../../services/ai/types';
+import type {
+  AiCitation,
+  AiHealth,
+  AiMode,
+  AiPromptDetail,
+  AiPromptPrefs,
+  AiReasoningEffort,
+} from '../../services/ai/types';
+import { useAiPromptPrefs } from '../ai/aiPromptPrefs';
 import { AI_MODE_EVENT } from '../../services/desktop/aiService';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { useMediaQuery } from '../../ui/useMediaQuery';
@@ -53,7 +71,9 @@ import { useTimeout } from '../../ui/useTimeout';
 import { AiPanel } from './AiPanel';
 import { AnnotationToolbar } from './AnnotationToolbar';
 import { GlossaryHover } from './GlossaryHover';
-import { buildAskContext, documentScope } from '../../services/ai/context';
+import { HighlightCard } from './HighlightCard';
+import { openExternalLink } from './pdfLinks';
+import { buildAskContext, documentScope, MAX_DOCUMENT_PASSAGES } from '../../services/ai/context';
 import type { PaperSummary } from '../../domain/papers';
 import type { GlossaryEdit, GlossaryEntry } from '../../domain/glossary';
 import { FindBar } from './FindBar';
@@ -87,6 +107,7 @@ import {
   PAGE_GUTTER,
   pageAtOffset,
   pageTops,
+  pinchScale,
   previousScale,
   renderWindow,
   totalHeight,
@@ -95,6 +116,15 @@ import { PDF_FAILURE_MESSAGE, usePdfDocument } from './usePdfDocument';
 import { useDocumentText } from './useDocumentText';
 import { usePdfOutline } from './usePdfOutline';
 import { usePdfSearch } from './usePdfSearch';
+import { useKnowledgeBrief } from './useKnowledgeBrief';
+import { useCitedWorks } from './useCitedWorks';
+import {
+  extractCitedWorkCandidates,
+  citedWorksContextText,
+  type CitedWorkCandidate,
+} from './citedWorks';
+import { briefOutlineMap } from './knowledgeBrief';
+import { useReaderZoomKeys } from './useReaderZoomKeys';
 import { useReadingHistory } from './useReadingHistory';
 import { useAiReading, type AiAskClient, type AiSource, type AiTurn } from './useAiReading';
 import type { PaperModeController } from './usePaperMode';
@@ -112,6 +142,16 @@ interface ReaderViewProps {
   /** Stores a generated summary card on the paper. */
   onSaveSummary?: (summary: PaperSummary) => void;
   onClearSummary?: () => void;
+  /** Stores the pre-generated whole-document knowledge brief on the paper. */
+  onSaveKnowledgeBrief?: (brief: PaperKnowledgeBrief) => void;
+  /** Stores the generated cited-works brief on the paper. */
+  onSaveCitedWorks?: (brief: PaperCitedWorksBrief) => void;
+  onClearCitedWorks?: () => void;
+  /**
+   * Adds a cited work to the current project as a related paper, when the paper was opened
+   * from one; undefined (and the button hidden) when opened from the library.
+   */
+  onAddCitedWork?: (item: CitedWorkItem) => void;
   onEditTerm?: (id: string, edit: GlossaryEdit) => void;
   onRemoveTerm?: (id: string) => void;
   onClose: () => void;
@@ -168,6 +208,13 @@ interface ReaderViewProps {
    * caller clears it on close so an ordinary open never inherits it.
    */
   focus?: { page: number; quote: string } | null;
+  /**
+   * macOS has no separate window bar: this toolbar is the drag region, and when the sidebar is
+   * closed it also has to leave room for the traffic lights and offer the sidebar expander.
+   */
+  macos?: boolean;
+  sidebarOpen?: boolean;
+  onOpenSidebar?: () => void;
 }
 
 /**
@@ -266,11 +313,18 @@ export function ReaderView({
   onRemoveTerm,
   onSaveSummary,
   onClearSummary,
+  onSaveKnowledgeBrief,
+  onSaveCitedWorks,
+  onClearCitedWorks,
+  onAddCitedWork,
   aiClient,
   theme,
   layoutPreset = 'balanced',
   paperMode: paperModeProp,
   focus = null,
+  macos = false,
+  sidebarOpen = true,
+  onOpenSidebar,
 }: ReaderViewProps) {
   const state = usePdfDocument(paper.pdf, blobs);
   const ownedPaperMode = usePaperMode(theme);
@@ -332,6 +386,11 @@ export function ReaderView({
   const [selectionNotice, setSelectionNotice] = useState<string | null>(null);
   const [activeAnnotationId, setActiveAnnotationId] = useState<string | null>(null);
   const [flashId, setFlashId] = useState<string | null>(null);
+  /** The saved highlight whose card is open, and where on screen it was clicked. */
+  const [activeHighlight, setActiveHighlight] = useState<{
+    id: string;
+    spot: { x: number; y: number };
+  } | null>(null);
   /**
    * Timers that belong to this reader, and a signal that says "this reader is gone".
    *
@@ -563,10 +622,144 @@ export function ReaderView({
           truncated: planned.truncated,
         };
   }, [documentText.pages, currentPage]);
+  /**
+   * The paper's knowledge brief, and whether it still describes this file.
+   *
+   * A brief whose hash names a replaced PDF is kept on the record but never sent: context that
+   * describes the wrong text is worse than no context at all. The reader regenerates it from
+   * the assistant panel.
+   */
+  const briefFresh =
+    paper.knowledgeBrief !== undefined &&
+    (paper.knowledgeBrief.pdfSha256 ?? paper.knowledgeBrief.pdfSha256) === pdfSha256;
+  const saveBrief = useCallback(
+    (brief: PaperKnowledgeBrief): void => {
+      onSaveKnowledgeBrief?.(brief);
+    },
+    [onSaveKnowledgeBrief],
+  );
+  const brief = useKnowledgeBrief(aiClient, saveBrief);
+  const briefStartable = documentText.ready && documentText.pages.length > 0;
+
+  /**
+   * 核心引用：本地识别的候选，与生成精要的 hook。
+   *
+   * 识别是纯本地的（`extractCitedWorkCandidates`），只在读者点「识别核心引用」时运行；
+   * 生成（拉摘要 + 一次批量 AI 请求）由 useCitedWorks 负责，结果经 App 层存到论文上。
+   */
+  const saveCitedWorks = useCallback(
+    (brief: PaperCitedWorksBrief): void => {
+      onSaveCitedWorks?.(brief);
+    },
+    [onSaveCitedWorks],
+  );
+  const citedWorks = useCitedWorks(aiClient, saveCitedWorks);
+  const [citedCandidates, setCitedCandidates] = useState<CitedWorkCandidate[] | null>(null);
+  const [citedNotice, setCitedNotice] = useState<string | null>(null);
+  const citedWorksFresh =
+    paper.citedWorks !== undefined &&
+    (paper.citedWorks.pdfSha256 ?? paper.citedWorks.pdfSha256) === pdfSha256;
+
+  const identifyCitedWorks = useCallback((): void => {
+    if (!documentText.ready || documentText.pages.length === 0) {
+      setCitedNotice('论文文字还没有提取好，稍等一下再识别。');
+      return;
+    }
+    setCitedNotice(null);
+    const candidates = extractCitedWorkCandidates(documentText.pages);
+    if (candidates.length === 0) {
+      setCitedNotice('没有在文末找到可解析的参考文献，或正文没有可匹配的引用标记。');
+      return;
+    }
+    setCitedCandidates(candidates);
+  }, [documentText.ready, documentText.pages]);
+
+  const generateCitedWorks = useCallback(
+    (refKeys: readonly string[]): void => {
+      if (pdfSha256 === null || citedCandidates === null) return;
+      const selected = citedCandidates.filter((candidate) =>
+        refKeys.includes(candidate.ref.refKey),
+      );
+      if (selected.length === 0) return;
+      setCitedNotice(null);
+      citedWorks.start({
+        paperId: paper.id,
+        title: paper.title,
+        pdfSha256,
+        candidates: selected,
+      });
+    },
+    [citedCandidates, citedWorks, pdfSha256, paper.id, paper.title],
+  );
+
+  const cancelCitedWorks = useCallback((): void => {
+    if (citedWorks.state.phase === 'fetching' || citedWorks.state.phase === 'summarizing') {
+      citedWorks.cancel();
+      return;
+    }
+    setCitedCandidates(null);
+    setCitedNotice(null);
+  }, [citedWorks]);
+
+  const clearCitedWorks = useCallback((): void => {
+    citedWorks.cancel();
+    setCitedCandidates(null);
+    setCitedNotice(null);
+    onClearCitedWorks?.();
+  }, [citedWorks, onClearCitedWorks]);
+
+  /**
+   * 「补前置知识」偏好：默认关闭，写进 localStorage 在会话间保持。
+   * 读取用惰性初始化——首帧就读好，首次提问即生效。
+   */
+  const [includePrerequisites, setIncludePrerequisites] = useState<boolean>(
+    () => readItem(AI_PREREQUISITES_STORAGE_KEY) === 'true',
+  );
+  const togglePrerequisites = useCallback((): void => {
+    setIncludePrerequisites((current) => {
+      const next = !current;
+      writeItem(AI_PREREQUISITES_STORAGE_KEY, next ? 'true' : 'false');
+      return next;
+    });
+  }, []);
+
+  /**
+   * 「思考程度」档位：undefined 表示跟随服务自己的配置。
+   * 与补前置知识一样写进 localStorage；切到不认识的服务/档位时面板会回落到服务默认。
+   */
+  const [aiEffort, setAiEffort] = useState<AiReasoningEffort | undefined>(() => {
+    const stored = readItem(AI_EFFORT_STORAGE_KEY);
+    return stored === 'none' || stored === 'low' || stored === 'high' || stored === 'max'
+      ? stored
+      : undefined;
+  });
+  const changeAiEffort = useCallback((next: AiReasoningEffort | undefined): void => {
+    setAiEffort(next);
+    if (next === undefined) writeItem(AI_EFFORT_STORAGE_KEY, '');
+    else writeItem(AI_EFFORT_STORAGE_KEY, next);
+  }, []);
+
+  /**
+   * 回复偏好：全局偏好来自设置弹窗共享的 localStorage；详细程度可在 AI 面板临时
+   * 覆盖（会话内生效，不写回全局），让读者随时切「速览」或「深挖」而不动设置。
+   */
+  const { prefs: globalPromptPrefs } = useAiPromptPrefs();
+  const [detailOverride, setDetailOverride] = useState<AiPromptDetail | undefined>(undefined);
+  const promptPrefs: AiPromptPrefs = useMemo(
+    () =>
+      detailOverride === undefined
+        ? globalPromptPrefs
+        : { ...globalPromptPrefs, detail: detailOverride },
+    [globalPromptPrefs, detailOverride],
+  );
   const here = useMemo(
     () => annotations.filter((annotation) => annotation.pdfSha256 === pdfSha256),
     [annotations, pdfSha256],
   );
+  const activeHighlightAnnotation =
+    activeHighlight === null
+      ? null
+      : (here.find((annotation) => annotation.id === activeHighlight.id) ?? null);
   // The same paper after its file was replaced: the notes are kept, but they belong to a file
   // this reader cannot draw. They stay visible in the outline (without a jump) instead of
   // silently disappearing — the merge into the outline must not hide them.
@@ -674,6 +867,55 @@ export function ReaderView({
       ? fitWidthScale(containerWidth, baseSize.width)
       : manualScale;
 
+  /** The zoom a pinch is currently aiming at; null while no pinch is in flight. */
+  const pinchTarget = useRef<number | null>(null);
+  const scaleRef = useRef(scale);
+  useLayoutEffect(() => {
+    scaleRef.current = scale;
+  }, [scale]);
+
+  // Trackpad pinch reaches the page as a ctrl-modified wheel event. It is non-passive so the
+  // webview's own page zoom never runs, and it updates at most once per 80ms: every step
+  // re-renders the visible canvases, and a wild pinch at 120Hz would spend its time cancelling
+  // renders instead of showing the new scale.
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (state.status !== 'ready' || element === null) return;
+    let timer = 0;
+    let last = 0;
+    const apply = (): void => {
+      const next = pinchTarget.current;
+      if (next === null) return;
+      setFitWidth(false);
+      setManualScale(next);
+    };
+    const onWheel = (event: WheelEvent): void => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      pinchTarget.current = pinchScale(pinchTarget.current ?? scaleRef.current, event.deltaY);
+      const now = Date.now();
+      if (now - last >= 80) {
+        last = now;
+        apply();
+        return;
+      }
+      if (timer !== 0) return;
+      timer = window.setTimeout(
+        () => {
+          timer = 0;
+          last = Date.now();
+          apply();
+        },
+        Math.max(0, 80 - (now - last)),
+      );
+    };
+    element.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      element.removeEventListener('wheel', onWheel);
+      if (timer !== 0) window.clearTimeout(timer);
+    };
+  }, [state.status]);
+
   const heights = useMemo(() => {
     if (baseSize === null) return [];
     return Array.from({ length: pageCount }, (_, index) => {
@@ -774,6 +1016,7 @@ export function ReaderView({
   const scrollToPage = useCallback(
     (page: number, behavior: ScrollBehavior = 'smooth', record = true) => {
       const target = clampPage(page, pageCount);
+      setActiveHighlight(null);
       // Both ends of the jump are recorded: "back" returns to where it started, and a later
       // jump treats this page as a real place. A history replay itself, and ordinary page
       // stepping, pass `record: false`.
@@ -1004,10 +1247,31 @@ export function ReaderView({
 
   const windowRange = renderWindow(currentPage, pageCount);
 
-  const zoom = (direction: 'in' | 'out'): void => {
-    setFitWidth(false);
-    setManualScale(direction === 'in' ? nextScale(scale) : previousScale(scale));
-  };
+  const zoom = useCallback(
+    (direction: 'in' | 'out'): void => {
+      pinchTarget.current = null;
+      setFitWidth(false);
+      setManualScale(direction === 'in' ? nextScale(scale) : previousScale(scale));
+    },
+    [scale],
+  );
+
+  /**
+   * Cmd/Ctrl + 0 is one key for "make the page fit" and "give me 100%": from fit-width it
+   * resets to 100%, and from any manual zoom it goes back to fit-width. Two commands on one
+   * key would need a third state to remember which one was meant.
+   */
+  const toggleFitZoom = useCallback((): void => {
+    pinchTarget.current = null;
+    if (fitWidth) {
+      setFitWidth(false);
+      setManualScale(1);
+    } else {
+      setFitWidth(true);
+    }
+  }, [fitWidth]);
+
+  useReaderZoomKeys({ onZoom: zoom, onToggleFit: toggleFitZoom });
 
   const commitPageDraft = (): void => {
     if (pageDraft !== null && pageDraft.trim() !== '') scrollToPage(Number(pageDraft));
@@ -1157,6 +1421,17 @@ export function ReaderView({
       // Measured here, while the rendered page that the numbers describe is still on screen.
       fragmentation: anchor === null ? null : measureFragmentation(pageRoot, anchor),
       documentPages: documentText.pages,
+      // Only a fresh brief travels: context that describes a replaced file would mislead.
+      ...(briefFresh && paper.knowledgeBrief !== undefined
+        ? { knowledgeBrief: paper.knowledgeBrief.text }
+        : {}),
+      // 同理：只有与当前文件匹配的精要才随问随附。
+      ...(citedWorksFresh && paper.citedWorks !== undefined
+        ? { citedWorks: citedWorksContextText(paper.citedWorks.items) }
+        : {}),
+      includePrerequisites,
+      reasoningEffort: aiEffort,
+      promptPrefs,
     };
   };
 
@@ -1318,6 +1593,19 @@ export function ReaderView({
     setPanel('knowledge');
   };
 
+  /** Starts the knowledge-brief run; the panel shows its progress and owns the cancel. */
+  const generateKnowledgeBrief = (): void => {
+    if (pdfSha256 === null || !briefStartable || brief.state.phase === 'running') return;
+    brief.start({
+      paperId: paper.id,
+      title: paper.title,
+      pdfSha256,
+      pages: documentText.pages,
+      outlineMap: outline.status === 'ready' ? briefOutlineMap(outline.items) : undefined,
+      online: health?.online === true,
+    });
+  };
+
   /** Opens the short explanation for a suggestion, near the marker when there is one. */
   const showSuggestion = (
     suggestion: DifficultySuggestion,
@@ -1456,9 +1744,25 @@ export function ReaderView({
 
   return (
     <div className="reader">
-      <div className="reader-bar">
+      <div
+        className="reader-bar"
+        data-macos={macos ? 'true' : 'false'}
+        data-sidebar={sidebarOpen ? 'open' : 'closed'}
+        data-tauri-drag-region={desktopDragRegion()}
+      >
         <div className="reader-bar-lead">
-          <button type="button" className="btn btn-quiet" onClick={onClose}>
+          {macos && !sidebarOpen && (
+            <button
+              type="button"
+              className="icon-btn reader-expand"
+              aria-label="展开侧栏"
+              title="展开侧栏"
+              onClick={onOpenSidebar}
+            >
+              <PanelLeftOpen size={15} aria-hidden="true" />
+            </button>
+          )}
+          <button type="button" className="btn btn-quiet reader-back" onClick={onClose}>
             <ArrowLeft size={15} aria-hidden="true" />
             返回
           </button>
@@ -1472,7 +1776,7 @@ export function ReaderView({
                 type="button"
                 className="icon-btn"
                 aria-label="回到上一个阅读位置"
-                title="上一个位置（Alt+←）"
+                title={`上一个位置（${formatShortcut('←', { alt: true })}）`}
                 disabled={!canBack}
                 onClick={goBack}
               >
@@ -1482,7 +1786,7 @@ export function ReaderView({
                 type="button"
                 className="icon-btn"
                 aria-label="前往下一个阅读位置"
-                title="下一个位置（Alt+→）"
+                title={`下一个位置（${formatShortcut('→', { alt: true })}）`}
                 disabled={!canForward}
                 onClick={goForward}
               >
@@ -1497,7 +1801,7 @@ export function ReaderView({
             type="button"
             className="icon-btn"
             aria-label="查找"
-            title="查找（Ctrl+F）"
+            title={`查找（${formatShortcut('F')}）`}
             aria-pressed={findOpen}
             disabled={state.status !== 'ready'}
             onClick={() => {
@@ -1585,14 +1889,16 @@ export function ReaderView({
           </button>
           <button
             type="button"
-            className="btn btn-quiet"
+            className="icon-btn"
+            aria-label="适应宽度"
             aria-pressed={fitWidth}
+            title="适应宽度"
             onClick={() => {
+              pinchTarget.current = null;
               setFitWidth((value) => !value);
             }}
           >
             <Maximize2 size={14} aria-hidden="true" />
-            适应宽度
           </button>
           {!compactBar && <PaperModeSwitch pref={paperMode.pref} onChange={paperMode.setPref} />}
         </div>
@@ -1680,8 +1986,9 @@ export function ReaderView({
                   pageHeight > 0 ? Math.min(1, Math.max(0, (top - pageTop) / pageHeight)) : 0,
               };
               setCurrentPage((previous) => (previous === page ? previous : page));
-              // A toolbar hanging over a moving page would point at nothing.
+              // A toolbar or highlight card hanging over a moving page would point at nothing.
               setPendingSelection(null);
+              setActiveHighlight(null);
             }}
           >
             {/*
@@ -1734,6 +2041,18 @@ export function ReaderView({
                       onSuggestionClick={(id, spot) => {
                         const suggestion = scan.all.find((entry) => entry.id === id);
                         if (suggestion !== undefined) showSuggestion(suggestion, spot);
+                      }}
+                      onAnnotationClick={(annotation, spot) => {
+                        setActiveSuggestion(null);
+                        setPendingSelection(null);
+                        setActiveHighlight({ id: annotation.id, spot });
+                      }}
+                      onLinkClick={(target) => {
+                        if (target.kind === 'page') {
+                          scrollToPage(target.page, 'smooth', true);
+                        } else {
+                          openExternalLink(target.url);
+                        }
                       }}
                     />
                   </div>
@@ -1818,37 +2137,50 @@ export function ReaderView({
               >
                 <span className="panel-resize__grip" aria-hidden="true" />
               </div>
-              <div className="reader-side-tabs" role="group" aria-label="侧边面板">
+              <div className="reader-side-head">
+                <div className="reader-side-tabs" role="group" aria-label="侧边面板">
+                  <button
+                    type="button"
+                    className="chip"
+                    aria-pressed={panel === 'outline'}
+                    onClick={() => {
+                      setPanel('outline');
+                    }}
+                  >
+                    目录
+                    {bookmarks.length + here.length > 0
+                      ? ` ${String(bookmarks.length + here.length)}`
+                      : ''}
+                  </button>
+                  <button
+                    type="button"
+                    className="chip"
+                    aria-pressed={panel === 'ai'}
+                    onClick={() => {
+                      setPanel('ai');
+                    }}
+                  >
+                    AI 助手
+                  </button>
+                  <button
+                    type="button"
+                    className="chip"
+                    aria-pressed={panel === 'knowledge'}
+                    onClick={showKnowledgePanel}
+                  >
+                    知识{scan.all.length > 0 ? ` ${String(scan.all.length)}` : ''}
+                  </button>
+                </div>
                 <button
                   type="button"
-                  className="chip"
-                  aria-pressed={panel === 'outline'}
+                  className="icon-btn reader-side-close"
+                  aria-label="关闭侧边面板"
+                  title="关闭侧边面板"
                   onClick={() => {
-                    setPanel('outline');
+                    setPanel(null);
                   }}
                 >
-                  目录
-                  {bookmarks.length + here.length > 0
-                    ? ` ${String(bookmarks.length + here.length)}`
-                    : ''}
-                </button>
-                <button
-                  type="button"
-                  className="chip"
-                  aria-pressed={panel === 'ai'}
-                  onClick={() => {
-                    setPanel('ai');
-                  }}
-                >
-                  AI 助手
-                </button>
-                <button
-                  type="button"
-                  className="chip"
-                  aria-pressed={panel === 'knowledge'}
-                  onClick={showKnowledgePanel}
-                >
-                  知识{scan.all.length > 0 ? ` ${String(scan.all.length)}` : ''}
+                  <X size={15} aria-hidden="true" />
                 </button>
               </div>
 
@@ -1904,6 +2236,23 @@ export function ReaderView({
                       'text/markdown;charset=utf-8',
                     );
                   }}
+                  citedWorks={paper.citedWorks}
+                  citedWorksStale={
+                    paper.citedWorks !== undefined &&
+                    (paper.citedWorks.pdfSha256 ?? '') !== (paper.pdf?.sha256 ?? '')
+                  }
+                  citedWorksCandidates={citedCandidates ?? undefined}
+                  citedWorksProgress={
+                    citedNotice !== null
+                      ? { phase: 'error', done: 0, total: 0, notice: citedNotice }
+                      : citedWorks.state
+                  }
+                  citedWorksOnline={health?.online === true}
+                  onIdentifyCitedWorks={identifyCitedWorks}
+                  onGenerateCitedWorks={generateCitedWorks}
+                  onCancelCitedWorks={cancelCitedWorks}
+                  onClearCitedWorks={onClearCitedWorks === undefined ? undefined : clearCitedWorks}
+                  onAddCitedWork={onAddCitedWork}
                 />
               )}
 
@@ -1916,14 +2265,41 @@ export function ReaderView({
                   onAskAboutPage={(question) => {
                     askAboutPage('ask', question);
                   }}
-                  onFollowUp={ai.followUp}
-                  onRetry={ai.retry}
+                  onFollowUp={(question) => {
+                    ai.followUp(question, {
+                      includePrerequisites,
+                      reasoningEffort: aiEffort,
+                      promptPrefs,
+                    });
+                  }}
+                  onRetry={() => {
+                    ai.retry({ includePrerequisites, reasoningEffort: aiEffort, promptPrefs });
+                  }}
                   onCancel={ai.cancel}
                   onClear={ai.clear}
                   canSaveNote={ai.session?.source.anchor != null}
                   onSaveNote={saveAiNote}
                   onJumpToCitation={jumpToCitation}
                   documentReady={documentText.ready && documentText.pages.length > 0}
+                  brief={
+                    paper.knowledgeBrief === undefined
+                      ? undefined
+                      : {
+                          fresh: briefFresh,
+                          createdAt: paper.knowledgeBrief.createdAt,
+                        }
+                  }
+                  briefProgress={brief.state}
+                  briefStartable={briefStartable}
+                  briefOnline={health?.online === true}
+                  onGenerateBrief={generateKnowledgeBrief}
+                  onCancelBrief={brief.cancel}
+                  includePrerequisites={includePrerequisites}
+                  onTogglePrerequisites={togglePrerequisites}
+                  reasoningEffort={aiEffort}
+                  onReasoningEffort={changeAiEffort}
+                  detail={promptPrefs.detail}
+                  onDetailChange={setDetailOverride}
                   onClose={() => {
                     setPanel(null);
                   }}
@@ -1981,6 +2357,22 @@ export function ReaderView({
           }
           selectionText={pendingSelection.anchor.quote}
           onDismiss={clearSelection}
+        />
+      )}
+
+      {activeHighlight !== null && activeHighlightAnnotation !== null && (
+        <HighlightCard
+          key={activeHighlight.id}
+          annotation={activeHighlightAnnotation}
+          spot={activeHighlight.spot}
+          onEdit={onEditAnnotation}
+          onDelete={(annotation) => {
+            setActiveHighlight(null);
+            setPendingDelete(annotation);
+          }}
+          onDismiss={() => {
+            setActiveHighlight(null);
+          }}
         />
       )}
 

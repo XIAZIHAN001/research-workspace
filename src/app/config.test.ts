@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { NARROW_VIEWPORT_QUERY, READER_OVERLAY_QUERY } from './config';
 
-/** Pulls the pixel width out of a `(max-width: 1100px)` style media query. */
+/** Pulls the pixel width out of a `(max-width: 960px)` style media query. */
 function maxWidthOf(query: string): number {
   const match = /max-width:\s*(\d+)px/.exec(query);
   if (match?.[1] === undefined) throw new Error(`not a max-width query: ${query}`);

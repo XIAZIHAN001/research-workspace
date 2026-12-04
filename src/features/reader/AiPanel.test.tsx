@@ -124,11 +124,11 @@ describe('AiPanel', () => {
     expect(screen.getByRole('complementary', { name: 'AI 精读助手' })).toBeInTheDocument();
   });
 
-  it('invites a question about the page before anything has been asked', () => {
+  it('offers quick questions before anything has been asked', () => {
     const { onAskAboutPage } = setup({ session: null });
-    expect(screen.getByText(/可以直接问这一页的任何问题/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '这一页讲了什么' })).toBeInTheDocument();
     // The assistant is not locked behind a selection: the box works straight away.
-    const box = screen.getByRole('textbox', { name: '继续提问' });
+    const box = screen.getByRole('textbox', { name: '就这一页提问' });
     expect(box).toBeEnabled();
     expect(box).toHaveAttribute('placeholder', '就这一页提个问题…');
     expect(onAskAboutPage).not.toHaveBeenCalled();
@@ -141,23 +141,65 @@ describe('AiPanel', () => {
     expect(onAskAboutPage.mock.calls[0]?.[0]).toContain('这一页');
   });
 
-  it('says which provider answered, and whether it costs money', () => {
+  it('says which provider answered, and keeps the cost note in the tooltip', () => {
     setup();
-    // Once above (which provider is answering) and once under the answer (where it came from).
-    expect(screen.getAllByText(/本地模拟/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/不会发起任何在线调用/)).toBeInTheDocument();
+    const chip = screen.getByText('本地模拟');
+    expect(chip).toHaveAttribute('title', expect.stringContaining('不会发起任何在线调用'));
   });
 
   it('warns before anything is read that an online provider is in use', () => {
     setup({
       health: { ...HEALTH, provider: 'deepseek', label: 'DeepSeek deepseek-flash', online: true },
     });
-    expect(screen.getByText(/会调用在线模型，可能产生费用/)).toBeInTheDocument();
+    const chip = screen.getByText('在线 · mock-1');
+    expect(chip).toHaveAttribute('title', expect.stringContaining('会调用在线模型，可能产生费用'));
   });
 
   it('says the local service is not running rather than pretending to be offline-safe', () => {
     setup({ health: null });
-    expect(screen.getByText(/没有连上本地 AI 服务/)).toBeInTheDocument();
+    const chip = screen.getByText('未连接');
+    expect(chip).toHaveAttribute('title', expect.stringContaining('没有连上本地 AI 服务'));
+  });
+
+  it('shows the knowledge-brief row with one action per state', async () => {
+    // Nothing generated yet, and the paper's text is still extracting.
+    setup({ briefStartable: false, onGenerateBrief: () => undefined });
+    expect(screen.getByText('等待论文文字提取…')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '生成' })).toBeNull();
+
+    // Ready to generate.
+    setup({ briefStartable: true, onGenerateBrief: () => undefined });
+    expect(screen.getByText('未生成')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '生成' })).toBeInTheDocument();
+
+    // A fresh brief shows its date and offers an update.
+    setup({
+      brief: { fresh: true, createdAt: Date.parse('2026-11-30T10:00:00Z') },
+      briefStartable: true,
+      onGenerateBrief: () => undefined,
+    });
+    expect(screen.getByText(/已生成/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '更新' })).toBeInTheDocument();
+
+    // A replaced PDF makes the brief stale, and the row says so.
+    setup({
+      brief: { fresh: false, createdAt: 1 },
+      briefStartable: true,
+      onGenerateBrief: () => undefined,
+    });
+    expect(screen.getByText('PDF 已更换，背景需要重新生成')).toBeInTheDocument();
+
+    // A run in flight counts its blocks and can be cancelled.
+    const onCancelBrief = vi.fn();
+    setup({
+      briefProgress: { phase: 'running', done: 3, total: 12, notice: null },
+      briefStartable: true,
+      onGenerateBrief: () => undefined,
+      onCancelBrief,
+    });
+    expect(screen.getByText('正在生成 3/12')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '取消' }));
+    expect(onCancelBrief).toHaveBeenCalledTimes(1);
   });
 
   it('shows the answer and turns a verified citation into something clickable', async () => {
@@ -221,7 +263,7 @@ describe('AiPanel', () => {
 
   it('sends a follow-up question and clears the box', async () => {
     const { onFollowUp } = setup({ session: session({}, 'explain') });
-    const input = screen.getByRole('textbox', { name: '继续提问' });
+    const input = screen.getByRole('textbox', { name: '继续追问' });
     await userEvent.type(input, '那这里为什么可以省略？');
     await userEvent.click(screen.getByRole('button', { name: '提问' }));
     expect(onFollowUp).toHaveBeenCalledWith('那这里为什么可以省略？');
@@ -230,9 +272,20 @@ describe('AiPanel', () => {
 
   it('will not send an empty follow-up', async () => {
     const { onFollowUp } = setup();
-    await userEvent.type(screen.getByRole('textbox', { name: '继续提问' }), '   ');
+    await userEvent.type(screen.getByRole('textbox', { name: '继续追问' }), '   ');
     expect(screen.getByRole('button', { name: '提问' })).toBeDisabled();
     expect(onFollowUp).not.toHaveBeenCalled();
+  });
+
+  it('submits on Enter, and lets Shift+Enter type a newline', async () => {
+    const user = userEvent.setup();
+    const { onFollowUp } = setup({ session: session({}, 'explain') });
+    const input = screen.getByRole('textbox', { name: '继续追问' });
+    await user.type(input, '第一行{Shift>}{Enter}{/Shift}第二行');
+    expect(onFollowUp).not.toHaveBeenCalled();
+    expect(input).toHaveValue('第一行\n第二行');
+    await user.type(input, '{Enter}');
+    expect(onFollowUp).toHaveBeenCalledWith('第一行\n第二行');
   });
 
   describe('translation', () => {
@@ -377,15 +430,6 @@ describe('AiPanel', () => {
       );
     });
 
-    it('says the formula is the model’s typesetting, not text from the paper', () => {
-      setup({
-        session: session({
-          answer: answer({ answer: '见 $x^2$。', citations: [] }),
-        }),
-      });
-      expect(screen.getByText(/不是从 PDF 里提取出来的原文/)).toBeInTheDocument();
-    });
-
     it('falls back to the visible LaTeX when KaTeX cannot read it', () => {
       const { view } = setup({
         session: session({
@@ -402,6 +446,98 @@ describe('AiPanel', () => {
         }),
       });
       expect(view.container.querySelector('a')).toBeNull();
+    });
+  });
+
+  describe('补前置知识 chip', () => {
+    it('is absent when the parent does not offer the toggle', () => {
+      setup();
+      expect(screen.queryByRole('button', { name: '前置' })).toBeNull();
+    });
+
+    it('starts off, explains what it does, and reports the click', async () => {
+      const user = userEvent.setup();
+      const onTogglePrerequisites = vi.fn();
+      setup({ onTogglePrerequisites });
+      const chip = screen.getByRole('button', { name: '前置' });
+      expect(chip).toHaveAttribute('aria-pressed', 'false');
+      expect(chip).toHaveAttribute('title', expect.stringContaining('补前置知识'));
+      await user.click(chip);
+      expect(onTogglePrerequisites).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows the pressed state when the preference is on', () => {
+      setup({ includePrerequisites: true, onTogglePrerequisites: vi.fn() });
+      expect(screen.getByRole('button', { name: '前置' })).toHaveAttribute('aria-pressed', 'true');
+    });
+  });
+
+  describe('思考强度 menu', () => {
+    const THINKING_HEALTH: AiHealth = {
+      ...HEALTH,
+      reasoning: '思考模式 low',
+      reasoningEffort: 'low',
+      reasoningEfforts: ['none', 'low', 'high', 'max'],
+    };
+
+    it('stays hidden when the provider has no thinking mode', () => {
+      setup({ onReasoningEffort: vi.fn() });
+      expect(screen.queryByRole('button', { name: '思考强度' })).toBeNull();
+    });
+
+    it('opens upward with the four levels and marks the service default', async () => {
+      const user = userEvent.setup();
+      setup({ health: THINKING_HEALTH, onReasoningEffort: vi.fn() });
+      const trigger = screen.getByRole('button', { name: '思考强度' });
+      // 触发器标明调节项与当前档位（服务默认 low，原生取值不做转译）。
+      expect(trigger).toHaveTextContent('思考');
+      expect(trigger).toHaveTextContent('low');
+      await user.click(trigger);
+      const menu = screen.getByRole('menu', { name: '思考强度' });
+      const options = within(menu).getAllByRole('menuitemradio');
+      expect(options.map((option) => option.textContent)).toEqual(['none', 'low', 'high', 'max']);
+      expect(options[1]).toHaveAttribute('aria-checked', 'true');
+      // Esc 或外部点击关闭菜单。
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('menu', { name: '思考强度' })).toBeNull();
+    });
+
+    it('reports the level the reader picked', async () => {
+      const user = userEvent.setup();
+      const onReasoningEffort = vi.fn();
+      setup({ health: THINKING_HEALTH, onReasoningEffort, reasoningEffort: 'none' });
+      expect(screen.getByRole('button', { name: '思考强度' })).toHaveTextContent('none');
+      await user.click(screen.getByRole('button', { name: '思考强度' }));
+      await user.click(
+        within(screen.getByRole('menu', { name: '思考强度' })).getByRole('menuitemradio', {
+          name: 'high',
+        }),
+      );
+      expect(onReasoningEffort).toHaveBeenCalledWith('high');
+    });
+  });
+
+  describe('详细程度 menu', () => {
+    it('is absent when the parent does not offer it', () => {
+      setup();
+      expect(screen.queryByRole('button', { name: '详细程度' })).toBeNull();
+    });
+
+    it('opens with the three levels and reports a change', async () => {
+      const user = userEvent.setup();
+      const onDetailChange = vi.fn();
+      setup({ detail: 'brief', onDetailChange });
+      const trigger = screen.getByRole('button', { name: '详细程度' });
+      expect(trigger).toHaveTextContent('极简');
+      await user.click(trigger);
+      const menu = screen.getByRole('menu', { name: '详细程度' });
+      const options = within(menu).getAllByRole('menuitemradio');
+      expect(options.map((option) => option.textContent)).toEqual(['极简', '标准', '深度']);
+      expect(options[0]).toHaveAttribute('aria-checked', 'true');
+      expect(options[0]).toHaveAttribute('title', expect.stringContaining('速览'));
+      await user.click(options[2] as HTMLElement);
+      expect(onDetailChange).toHaveBeenCalledWith('deep');
+      expect(screen.queryByRole('menu', { name: '详细程度' })).toBeNull();
     });
   });
 });

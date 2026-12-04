@@ -40,7 +40,7 @@ export function ReadingPrefsPanel({ paperMode }: ReadingPrefsPanelProps) {
             <h3 className="settings-row-title">纸张模式</h3>
             <p className="settings-row-hint">跟随外观、原始、暖纸或深灰，只重绘页面颜色。</p>
           </div>
-          <PaperModeSwitch pref={paperMode.pref} onChange={paperMode.setPref} />
+          <PaperModeSwitch pref={paperMode.pref} onChange={paperMode.setPref} showLabel />
         </div>
 
         <div className="settings-row">

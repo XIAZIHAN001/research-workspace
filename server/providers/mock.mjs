@@ -100,7 +100,7 @@ function citationBlock(value) {
  * formula mode adds LaTeX, so the maths renderer is exercised by the same answer path rather
  * than by a special case.
  */
-function describe(mode, passage, question) {
+function describe(mode, passage, question, includePrerequisites = false) {
   const excerpt = passage.text.replace(/\s+/g, ' ').trim();
   const quoted = excerpt.length > 160 ? `${excerpt.slice(0, 160)}…` : excerpt;
   const lines = [
@@ -110,6 +110,15 @@ function describe(mode, passage, question) {
     `“${quoted}”`,
     '',
   ];
+  // 「补前置知识」开启时，回答以一小节前置知识开头——与真实模型被要求的行为一致，
+  // 且明确标注这部分来自通用领域知识，不携带引用编号。
+  if (includePrerequisites === true && mode === 'ask') {
+    lines.push(
+      '前置知识补充',
+      '（本地模拟）这一小节来自通用领域知识、不是论文原文：它用两三句话补全了读者的问题所依赖、但正文默认读者已经掌握的前置概念。',
+      '',
+    );
+  }
   if (mode === 'summarize') {
     lines.push(
       '问题：这份摘要卡由本地模拟生成，用于验证摘要流程。',
@@ -540,7 +549,12 @@ export function createMockProvider({ model = 'mock-1' } = {}) {
 
       const passage = meta.passages.find((entry) => entry.selection) ?? meta.passages[0];
       const excerpt = passage.text.replace(/\s+/g, ' ').trim();
-      const answer = describe(meta.mode, passage, meta.question ?? '');
+      const answer = describe(
+        meta.mode,
+        passage,
+        meta.question ?? '',
+        meta.includePrerequisites === true,
+      );
 
       if (scenario === 'plain-text') {
         return {

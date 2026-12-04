@@ -2,18 +2,15 @@ import { ArrowRight, BookOpen, FileUp, FolderOpen, Library, ListTodo, Plus } fro
 import { useMemo } from 'react';
 import { authorCredit, paperStatus, type Paper } from '../../domain/papers';
 import type { Project } from '../../domain/project';
-import { splitWelcome } from '../../services/welcome';
+import { desktopDragRegion, isMacDesktop } from '../../services/desktop/platform';
 import { formatRelativeDay } from '../../ui/format';
 
-/** A lead longer than this reads as a sentence rather than a greeting and is set smaller. */
-const LONG_LEAD = 16;
 /** The workbench shows a short list, not the whole library. */
 const RECENT_LIMIT = 4;
 /** The queue is a nudge, not a backlog screen: the library is where the backlog lives. */
 const QUEUE_LIMIT = 6;
 
 interface HomeViewProps {
-  welcome: { text: string | null; status: 'loading' | 'ready' | 'error' };
   selected: Project | null;
   /** Every project, newest activity first when the recent list is built. */
   projects: Project[];
@@ -36,7 +33,6 @@ interface HomeViewProps {
  * show, the panel says so and points at the action that would create it.
  */
 export function HomeView({
-  welcome,
   selected,
   projects,
   papers,
@@ -48,8 +44,6 @@ export function HomeView({
   onImport,
   onLibrary,
 }: HomeViewProps) {
-  const { lead, stop, body } = splitWelcome(welcome.text ?? '');
-
   const recentPapers = useMemo(
     () =>
       papers
@@ -84,20 +78,15 @@ export function HomeView({
   }, [papers]);
 
   return (
-    <section className="home" aria-label="首页">
-      <header className="home-head">
-        <div className="home-greeting">
-          <h1
-            className="welcome"
-            aria-live="polite"
-            aria-busy={welcome.status === 'loading'}
-            data-long={Array.from(lead).length > LONG_LEAD}
-          >
-            <span className="welcome-lead">{lead}</span>
-            {stop !== '' && <span className="sr-only">{stop}</span>}
-            {body !== '' && <span className="welcome-body">{body}</span>}
-          </h1>
-        </div>
+    <section
+      className="home"
+      aria-label="首页"
+      /* macOS：页面自身的空白（顶带、左右边距、内容间空隙）也是拖动区；'true' 只让
+         点中 section 本体（padding/空白）时拖动，卡片、按钮等子元素不受影响。 */
+      data-tauri-drag-region={isMacDesktop() ? 'true' : undefined}
+    >
+      <header className="home-head" data-tauri-drag-region={desktopDragRegion()}>
+        <h1 className="home-title">工作台</h1>
 
         <div className="home-actions">
           <button type="button" className="btn btn-primary" onClick={onCreate}>
@@ -138,17 +127,13 @@ export function HomeView({
           {recentPapers.length === 0 ? (
             <div className="home-empty">
               <BookOpen size={20} aria-hidden="true" />
-              <p>
-                {papers.length === 0
-                  ? '还没有论文。导入一份 PDF，它就会出现在这里。'
-                  : '还没有开始阅读的论文。去论文库挑一篇开始。'}
-              </p>
+              <p>{papers.length === 0 ? '暂无论文' : '暂无阅读记录'}</p>
               <button
                 type="button"
                 className="btn btn-quiet"
                 onClick={papers.length === 0 ? onImport : onLibrary}
               >
-                {papers.length === 0 ? '导入第一篇论文' : '打开论文库'}
+                {papers.length === 0 ? '导入论文' : '打开论文库'}
                 <ArrowRight size={13} aria-hidden="true" />
               </button>
             </div>
@@ -195,9 +180,9 @@ export function HomeView({
           {recentProjects.length === 0 ? (
             <div className="home-empty">
               <FolderOpen size={20} aria-hidden="true" />
-              <p>项目列表还是空的。新建一个项目，从一篇想读懂的论文开始。</p>
+              <p>暂无项目</p>
               <button type="button" className="btn btn-quiet" onClick={onCreate}>
-                创建第一个项目
+                新建项目
                 <ArrowRight size={13} aria-hidden="true" />
               </button>
             </div>
@@ -241,11 +226,7 @@ export function HomeView({
           {queue.length === 0 ? (
             <div className="home-empty home-queue-empty">
               <ListTodo size={20} aria-hidden="true" />
-              <p>
-                {papers.length === 0
-                  ? '导入论文后，未读的论文会排在这里。'
-                  : '队列里没有待读的论文。'}
-              </p>
+              <p>暂无待读论文</p>
             </div>
           ) : (
             <ul className="home-list home-queue-list">

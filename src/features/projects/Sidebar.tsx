@@ -12,9 +12,9 @@ import {
 } from 'lucide-react';
 import { useMemo } from 'react';
 import type { Project } from '../../domain/project';
+import { formatShortcut, isWindows } from '../../services/desktop/platform';
+import { isDesktopApp } from '../../services/desktop/aiService';
 import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from '../../app/config';
-import { AvatarPicker } from '../home/AvatarPicker';
-import type { useAvatar } from '../home/useAvatar';
 import { formatRelativeDay } from '../../ui/format';
 import { glowProps } from '../../ui/glow';
 import { ProjectRow } from './ProjectRow';
@@ -38,10 +38,6 @@ interface SidebarProps {
   now: number;
   managing: boolean;
   renamingId: string | null;
-  /** The local figure, shown at the bottom-left like a desktop profile chip. */
-  avatar: ReturnType<typeof useAvatar>;
-  /** The name chosen in settings; the default when the reader has not chosen one. */
-  userName?: string;
   onHome: () => void;
   onLibrary: () => void;
   onNotes: () => void;
@@ -81,6 +77,8 @@ export function Sidebar(props: SidebarProps) {
     renamingId,
     open,
   } = props;
+  const desktop = isDesktopApp();
+  const dragRegion = desktop ? (isWindows() ? 'deep' : 'true') : undefined;
   // updatedAt is the "last touched" clock; reading sessions will bump it once a reader exists.
   const recent = useMemo(
     () =>
@@ -98,7 +96,7 @@ export function Sidebar(props: SidebarProps) {
       inert={!open}
       {...glowProps}
     >
-      <div className="sidebar-top">
+      <div className="sidebar-top" data-tauri-drag-region={dragRegion}>
         <span className="brand">Research Workspace</span>
         <button
           type="button"
@@ -121,7 +119,7 @@ export function Sidebar(props: SidebarProps) {
         >
           <Search size={15} aria-hidden="true" />
           <span>全局检索</span>
-          <kbd className="sidebar-kbd">Ctrl K</kbd>
+          <kbd className="sidebar-kbd">{formatShortcut('K', { macSpace: true })}</kbd>
         </button>
 
         <button
@@ -212,7 +210,7 @@ export function Sidebar(props: SidebarProps) {
             </button>
           </div>
           {projects.length === 0 ? (
-            <p className="group-empty">还没有项目。点上方的加号，从一篇论文开始。</p>
+            <p className="group-empty">暂无项目</p>
           ) : (
             <ul className="rows" data-managing={managing}>
               {projects.map((project) => (
@@ -256,21 +254,6 @@ export function Sidebar(props: SidebarProps) {
           <SlidersHorizontal size={14} aria-hidden="true" />
           设置
         </button>
-      </div>
-
-      <div className="sidebar-user">
-        <AvatarPicker
-          compact
-          src={props.avatar.src}
-          isCustom={props.avatar.isCustom}
-          problem={props.avatar.problem}
-          onUpload={props.avatar.upload}
-          onReset={props.avatar.reset}
-          onDismissProblem={props.avatar.dismiss}
-        />
-        <span className="sidebar-user__label" title={props.userName}>
-          {props.userName ?? '本地工作区'}
-        </span>
       </div>
 
       {/*

@@ -1,10 +1,10 @@
-import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
+import { act, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { clearMocks, mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import { createProjectsStore, type ProjectsStore } from '../services/projectsStore';
 import { loadProjects } from '../services/storage';
 import { SCHEMA_VERSION } from '../domain/migrate';
-import { composeWelcome, type WelcomeProvider } from '../services/welcome';
 import { App } from './App';
 import {
   AVATAR_MAX_BYTES,
@@ -28,17 +28,19 @@ afterEach(() => {
   document.documentElement.removeAttribute('style');
 });
 
-function setup(options: { store?: ProjectsStore; welcomeProvider?: WelcomeProvider } = {}) {
+function setup(options: { store?: ProjectsStore } = {}) {
   // applyAccept off so the app's own file checks can be exercised with a wrong type.
   const user = userEvent.setup({ applyAccept: false });
   const store = options.store ?? createProjectsStore();
-  const utils = render(<App store={store} welcomeProvider={options.welcomeProvider} />);
+  const utils = render(<App store={store} />);
   return { user, store, ...utils };
 }
 
 const sidebar = () => screen.getByRole('complementary', { name: '项目导航' });
 const projectList = () => within(sidebar()).getByRole('region', { name: '项目' });
 const rowButton = (name: string) => within(projectList()).getByRole('button', { name });
+
+const windowsUserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)';
 
 function fileInput(container: HTMLElement): HTMLInputElement {
   const input = container.querySelector<HTMLInputElement>('input[type="file"]');
@@ -50,6 +52,14 @@ function avatarImage(container: HTMLElement): HTMLImageElement {
   const img = container.querySelector<HTMLImageElement>('.avatar-img');
   if (img === null) throw new Error('avatar image not found');
   return img;
+}
+
+/** The avatar moved out of the sidebar; the profile page owns it now. */
+async function openProfile(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(within(sidebar()).getByRole('button', { name: '设置' }));
+  const dialog = await screen.findByRole('dialog', { name: '设置' });
+  await user.click(within(dialog).getByRole('button', { name: '个人' }));
+  return dialog;
 }
 
 async function createProject(user: User, title: string) {
@@ -122,38 +132,12 @@ function seedPhase0Project(): void {
 }
 
 describe('home page', () => {
-  it('invites the first project when none exists', async () => {
+  it('opens on a compact workbench heading', async () => {
     setup();
-    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
-      /新建第一个项目，从一篇想读懂的论文开始/,
-    );
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('工作台');
     const home = screen.getByRole('region', { name: '首页' });
-    expect(within(home).getByRole('button', { name: '新建项目' })).toBeInTheDocument();
-    expect(within(sidebar()).getByText(/还没有项目/)).toBeInTheDocument();
-  });
-
-  it('shows the welcome line from the injected provider', async () => {
-    const provider: WelcomeProvider = { greet: () => Promise.resolve('你好，今天读哪一篇？') };
-    setup({ welcomeProvider: provider });
-    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
-      '你好，今天读哪一篇？',
-    );
-  });
-
-  it('falls back to the template text when the provider fails', async () => {
-    const provider: WelcomeProvider = { greet: () => Promise.reject(new Error('offline')) };
-    setup({ welcomeProvider: provider });
-    const expected = composeWelcome({
-      hour: new Date().getHours(),
-      projectCount: 0,
-      current: null,
-    });
-    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(expected);
-  });
-
-  it('uses the bundled figure until a custom one is stored', () => {
-    const { container } = setup();
-    expect(avatarImage(container)).toHaveAttribute('src', '/avatar/default.svg');
+    expect(within(home).getAllByRole('button', { name: '新建项目' }).length).toBeGreaterThan(0);
+    expect(within(sidebar()).getByText('暂无项目')).toBeInTheDocument();
   });
 
   it('shows no error or warning on a first visit', async () => {
@@ -163,25 +147,88 @@ describe('home page', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
-  it('sets the greeting large and the rest of the line quieter', async () => {
-    setup();
-    const heading = await screen.findByRole('heading', { level: 1 });
-    expect(heading.querySelector('.welcome-lead')).toHaveTextContent(
-      /^(夜深了|早上好|中午好|下午好|晚上好)$/,
-    );
-    expect(heading.querySelector('.welcome-body')).toHaveTextContent('新建第一个项目');
-    // The punctuation sits between the two parts, so the line still reads as one sentence.
-    expect(heading).toHaveTextContent('。新建第一个项目');
-  });
-
   it('clears the avatar problem when the picker is opened again', async () => {
-    const { user, container } = setup();
-    await user.upload(fileInput(container), new File(['x'], 'a.gif', { type: 'image/gif' }));
+    const { user } = setup();
+    const dialog = await openProfile(user);
+    await user.upload(fileInput(dialog), new File(['x'], 'a.gif', { type: 'image/gif' }));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '更换形象' }));
+    await user.click(within(dialog).getByRole('button', { name: '更换形象' }));
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('Windows integration', () => {
+  it('uses Ctrl labels in settings and actually opens global search with Ctrl+K', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(windowsUserAgent);
+    const { user } = setup();
+    const dialog = await openProfile(user);
+
+    expect(within(dialog).getByText('Ctrl + K', { exact: true })).toBeInTheDocument();
+    expect(within(dialog).getByText('Ctrl + F', { exact: true })).toBeInTheDocument();
+    expect(within(dialog).getByText('Ctrl + 0', { exact: true })).toBeInTheDocument();
+    expect(within(dialog).queryByText(/⌘|Cmd/)).not.toBeInTheDocument();
+    expect(document.documentElement).not.toHaveAttribute('data-platform');
+    expect(screen.getByRole('heading', { name: '工作台' }).closest('header')).not.toHaveAttribute(
+      'data-tauri-drag-region',
+    );
+
+    await user.click(within(dialog).getByRole('button', { name: '关闭' }));
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    expect(await screen.findByRole('dialog', { name: '全局检索' })).toBeInTheDocument();
+  });
+
+  it('enables desktop header dragging and falls back to a solid surface when Acrylic fails', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(windowsUserAgent);
+    vi.stubGlobal('isTauri', true);
+    mockWindows('main');
+    const setAcrylic = vi.fn(({ theme }: { theme: string }) => theme === 'light');
+    mockIPC(
+      (command, args) => {
+        if (command === 'set_windows_acrylic_theme') {
+          return setAcrylic(args as { theme: string });
+        }
+        if (command === 'plugin:window|is_maximized') return false;
+        return null;
+      },
+      { shouldMockEvents: true },
+    );
+    const { user, unmount } = setup();
+    const root = document.documentElement;
+
+    try {
+      expect(root).toHaveAttribute('data-platform', 'windows');
+      expect(screen.getByRole('heading', { name: '工作台' }).closest('header')).toHaveAttribute(
+        'data-tauri-drag-region',
+        'deep',
+      );
+      await waitFor(() => {
+        expect(root).toHaveAttribute('data-acrylic', 'true');
+      });
+      expect(setAcrylic).toHaveBeenLastCalledWith({ theme: 'light', followsSystem: true });
+
+      await user.click(within(sidebar()).getByRole('button', { name: '设置' }));
+      const dialog = await screen.findByRole('dialog', { name: '设置' });
+      await user.click(within(dialog).getByRole('button', { name: '深色' }));
+      await waitFor(() => {
+        expect(root).not.toHaveAttribute('data-acrylic');
+      });
+      expect(setAcrylic).toHaveBeenLastCalledWith({ theme: 'dark', followsSystem: false });
+
+      await user.click(within(dialog).getByRole('button', { name: '跟随系统' }));
+      await waitFor(() => {
+        expect(root).toHaveAttribute('data-acrylic', 'true');
+      });
+      expect(setAcrylic).toHaveBeenLastCalledWith({ theme: 'light', followsSystem: true });
+    } finally {
+      await act(() => {
+        unmount();
+      });
+      clearMocks();
+    }
+
+    expect(root).not.toHaveAttribute('data-platform');
   });
 });
 
@@ -375,7 +422,7 @@ describe('deleting projects', () => {
     await user.click(within(dialog).getByRole('button', { name: '删除' }));
 
     expect(screen.getByRole('region', { name: '首页' })).toBeInTheDocument();
-    expect(within(sidebar()).getByText(/还没有项目/)).toBeInTheDocument();
+    expect(within(sidebar()).getByText('暂无项目')).toBeInTheDocument();
     expect(loadProjects().projects).toHaveLength(0);
   });
 
@@ -522,9 +569,9 @@ describe('theme', () => {
 });
 
 describe('settings', () => {
-  it('keeps theme controls out of the first-level page and the avatar in the sidebar', async () => {
+  it('keeps theme controls and the avatar out of the first-level page', async () => {
     const { user, container } = setup();
-    expect(sidebar().querySelector('.avatar-img')).toBeInTheDocument();
+    expect(sidebar().querySelector('.avatar-img')).toBeNull();
     expect(container.querySelector('.home .avatar-img')).toBeNull();
     expect(screen.queryByRole('slider', { name: '深色程度' })).toBeNull();
 
@@ -533,6 +580,8 @@ describe('settings', () => {
     const settings = within(dialog).getByRole('region', { name: '设置' });
     expect(within(settings).getByRole('group', { name: '主题' })).toBeInTheDocument();
     expect(within(settings).getByRole('slider', { name: '深色程度' })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: '个人' }));
+    expect(dialog.querySelector('.avatar-img')).toBeInTheDocument();
   });
 
   it('shows the AI service inside settings without a provider name', async () => {
@@ -564,6 +613,23 @@ describe('sidebar', () => {
     await user.click(screen.getByRole('button', { name: '展开侧栏' }));
     expect(container.querySelector('.app')).toHaveAttribute('data-sidebar', 'open');
     expect(sidebar()).not.toHaveAttribute('inert');
+  });
+
+  it('toggles from the keyboard, unless the reader is typing', () => {
+    const { container } = setup();
+    expect(container.querySelector('.app')).toHaveAttribute('data-sidebar', 'open');
+
+    fireEvent.keyDown(window, { key: 'b', metaKey: true });
+    expect(container.querySelector('.app')).toHaveAttribute('data-sidebar', 'closed');
+
+    fireEvent.keyDown(window, { key: '\\', ctrlKey: true });
+    expect(container.querySelector('.app')).toHaveAttribute('data-sidebar', 'open');
+
+    const field = document.createElement('input');
+    document.body.append(field);
+    fireEvent.keyDown(field, { key: 'b', metaKey: true });
+    expect(container.querySelector('.app')).toHaveAttribute('data-sidebar', 'open');
+    field.remove();
   });
 
   it('starts collapsed when the profile was migrated from a closed sidebar', () => {
@@ -640,46 +706,51 @@ describe('sidebar', () => {
 
 describe('avatar', () => {
   it('stores a chosen image and shows it', async () => {
-    const { user, container } = setup();
+    const { user } = setup();
+    const dialog = await openProfile(user);
     const file = new File(['abc'], 'me.png', { type: 'image/png' });
-    await user.upload(fileInput(container), file);
+    await user.upload(fileInput(dialog), file);
 
     await waitFor(() => {
-      expect(avatarImage(container)).toHaveAttribute('src', 'data:image/png;base64,YWJj');
+      expect(avatarImage(dialog)).toHaveAttribute('src', 'data:image/png;base64,YWJj');
     });
     expect(window.localStorage.getItem(AVATAR_STORAGE_KEY)).toBe('data:image/png;base64,YWJj');
-    expect(screen.getByRole('button', { name: '恢复默认形象' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: '恢复默认形象' })).toBeInTheDocument();
   });
 
   it('restores the default figure', async () => {
     window.localStorage.setItem(AVATAR_STORAGE_KEY, 'data:image/png;base64,YWJj');
-    const { user, container } = setup();
-    expect(avatarImage(container)).toHaveAttribute('src', 'data:image/png;base64,YWJj');
-    await user.click(screen.getByRole('button', { name: '恢复默认形象' }));
-    expect(avatarImage(container)).toHaveAttribute('src', '/avatar/default.svg');
+    const { user } = setup();
+    const dialog = await openProfile(user);
+    expect(avatarImage(dialog)).toHaveAttribute('src', 'data:image/png;base64,YWJj');
+    await user.click(within(dialog).getByRole('button', { name: '恢复默认形象' }));
+    expect(avatarImage(dialog)).toHaveAttribute('src', '/avatar/default.svg');
     expect(window.localStorage.getItem(AVATAR_STORAGE_KEY)).toBeNull();
   });
 
   it('rejects an unsupported type and keeps the current figure', async () => {
-    const { user, container } = setup();
-    await user.upload(fileInput(container), new File(['x'], 'a.gif', { type: 'image/gif' }));
+    const { user } = setup();
+    const dialog = await openProfile(user);
+    await user.upload(fileInput(dialog), new File(['x'], 'a.gif', { type: 'image/gif' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('PNG、JPEG、WebP 或 SVG');
-    expect(avatarImage(container)).toHaveAttribute('src', '/avatar/default.svg');
+    expect(avatarImage(dialog)).toHaveAttribute('src', '/avatar/default.svg');
     expect(window.localStorage.getItem(AVATAR_STORAGE_KEY)).toBeNull();
   });
 
   it('rejects an oversized image', async () => {
-    const { user, container } = setup();
+    const { user } = setup();
+    const dialog = await openProfile(user);
     const big = new File([new Uint8Array(AVATAR_MAX_BYTES + 1)], 'big.png', { type: 'image/png' });
-    await user.upload(fileInput(container), big);
+    await user.upload(fileInput(dialog), big);
     expect(await screen.findByRole('alert')).toHaveTextContent('1 MB');
   });
 
   it('rejects an empty image and keeps the current figure', async () => {
-    const { user, container } = setup();
-    await user.upload(fileInput(container), new File([], 'empty.png', { type: 'image/png' }));
+    const { user } = setup();
+    const dialog = await openProfile(user);
+    await user.upload(fileInput(dialog), new File([], 'empty.png', { type: 'image/png' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('空');
-    expect(avatarImage(container)).toHaveAttribute('src', '/avatar/default.svg');
+    expect(avatarImage(dialog)).toHaveAttribute('src', '/avatar/default.svg');
     expect(window.localStorage.getItem(AVATAR_STORAGE_KEY)).toBeNull();
   });
 });
@@ -815,7 +886,7 @@ describe('notice when stored data cannot be loaded', () => {
     window.localStorage.setItem(PROJECTS_STORAGE_KEY, '{oops');
     const { user } = setup();
 
-    expect(screen.getByText(/还没有项目/)).toBeInTheDocument();
+    expect(within(sidebar()).getByText('暂无项目')).toBeInTheDocument();
     await createProject(user, 'BERT');
     expect(await screen.findByRole('heading', { level: 1, name: 'BERT' })).toBeInTheDocument();
     // The unreadable payload is still quarantined, and the new project was saved normally.

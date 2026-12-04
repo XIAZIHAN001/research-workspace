@@ -15,6 +15,13 @@
  */
 
 import { createChatCompletionsProvider } from './openaiCompatible.mjs';
+import { REASONING_EFFORTS } from '../config.mjs';
+
+/**
+ * DeepSeek 的原生思考档位——即其 API 文档中 `reasoning_effort` 的取值，
+ * 原样标定给界面展示，不做中文转译或档位归并。
+ */
+const DEEPSEEK_REASONING_TIERS = ['none', 'low', 'high', 'max'];
 
 export function createDeepSeekProvider({
   apiKey,
@@ -25,6 +32,17 @@ export function createDeepSeekProvider({
   timeoutMs = 60_000,
   fetchImpl = fetch,
 }) {
+  /**
+   * The per-call effort: the ask panel may lower or raise it for one request, bounded to the
+   * documented values, with the process configuration as the default. A process-level disabled
+   * thinking mode is a wall, not a default — no request may switch it back on, so the effort is
+   * forced to `none` whatever the panel asked for.
+   */
+  const effortFor = (requested) => {
+    if (thinking === 'disabled') return 'none';
+    return REASONING_EFFORTS.includes(requested) ? requested : reasoningEffort;
+  };
+
   return createChatCompletionsProvider({
     id: 'deepseek',
     label: 'DeepSeek',
@@ -32,12 +50,13 @@ export function createDeepSeekProvider({
     baseUrl,
     model,
     // Both are sent explicitly; see the note above about upstream's defaults.
-    extraBody: {
+    dialectBody: ({ reasoningEffort: requested }) => ({
       thinking: { type: thinking },
-      reasoning_effort: reasoningEffort,
-    },
+      reasoning_effort: effortFor(requested),
+    }),
     /** Shown next to the cost warning, so the reader knows what is being paid for. */
     reasoning: thinking === 'disabled' ? '思考模式关闭' : `思考模式 ${reasoningEffort}`,
+    reasoningTiers: DEEPSEEK_REASONING_TIERS,
     timeoutMs,
     fetchImpl,
   });

@@ -12,6 +12,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Paper } from '../../domain/papers';
 import type { Project } from '../../domain/project';
+import { desktopDragRegion, isMacDesktop } from '../../services/desktop/platform';
 import { RowOverflow, RowOverflowItem } from '../../ui/RowOverflow';
 import { PaperRow } from '../papers/PaperRow';
 import {
@@ -117,8 +118,13 @@ export function LibraryView({
       .map((project) => project.name);
 
   return (
-    <section className="library" aria-labelledby="library-title">
-      <header className="library-head">
+    <section
+      className="library"
+      aria-labelledby="library-title"
+      /* macOS：页面空白带也是拖动区（'true' 只作用于 section 本体的 padding/空隙）。 */
+      data-tauri-drag-region={isMacDesktop() ? 'true' : undefined}
+    >
+      <header className="library-head" data-tauri-drag-region={desktopDragRegion()}>
         <h1 id="library-title" className="library-title">
           论文库
         </h1>
@@ -237,11 +243,7 @@ export function LibraryView({
 
       {shown.length === 0 ? (
         <p className="library-empty">
-          {papers.length === 0
-            ? '论文库还是空的。导入一份 PDF，或从项目里新建论文。'
-            : filtered
-              ? '没有符合筛选条件的论文。'
-              : '没有匹配的论文。'}
+          {papers.length === 0 ? '暂无论文' : filtered ? '没有符合筛选条件的论文。' : '无匹配结果'}
         </p>
       ) : (
         <ul className="library-list">

@@ -1,5 +1,6 @@
 import { Download, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { desktopDragRegion, isWindows } from '../../services/desktop/platform';
 import type { Annotation } from '../../domain/annotation';
 import { conceptsInProject, normalizeConceptName, type Concept } from '../../domain/knowledge';
 import { buildKnowledgeMarkdown } from '../../domain/knowledgeMarkdown';
@@ -132,11 +133,11 @@ export function KnowledgeView({
           : null;
 
   return (
-    <section className="knowledge" aria-labelledby="knowledge-heading">
-      <div className="knowledge-head">
-        <h2 id="knowledge-heading" className="section-title">
-          知识
-        </h2>
+    <section className="knowledge" aria-label="知识">
+      <div
+        className="knowledge-head"
+        data-tauri-drag-region={isWindows() ? desktopDragRegion() : undefined}
+      >
         <div className="knowledge-modes" role="group" aria-label="呈现方式">
           <button
             type="button"
@@ -312,9 +313,7 @@ export function KnowledgeView({
       )}
 
       {concepts.length === 0 ? (
-        <p className="knowledge-empty">
-          这个项目还没有概念。可以新建一个，或从已经读过的难点标注里整理。
-        </p>
+        <p className="knowledge-empty">暂无概念</p>
       ) : (
         <div className="knowledge-body" data-mode={mode}>
           <div

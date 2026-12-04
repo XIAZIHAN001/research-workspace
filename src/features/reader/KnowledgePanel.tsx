@@ -537,7 +537,7 @@ function AnalysisSuggestions({
         </p>
       )}
       {analysis.status === 'incomplete' && (
-        <p className="knowledge-warn" role="status">
+        <p className="knowledge-warn" data-risk="true" role="status">
           <TriangleAlert size={13} aria-hidden="true" />
           模型的返回被截断了，下面只是它已经写出的部分。
         </p>
@@ -549,14 +549,13 @@ function AnalysisSuggestions({
         </p>
       )}
       {analysis.warnings.map((warning) => (
-        <p className="knowledge-warn" key={warning}>
+        <p className="knowledge-warn" data-risk="true" key={warning}>
           <TriangleAlert size={13} aria-hidden="true" />
           {warning}
         </p>
       ))}
       <p className="knowledge-caveat">
-        逐字引文只证明这些文字确实来自本次发送的原文，不证明关系在学术上成立；是否采纳由你决定。
-        模型补写的公式是模型解释，不是 PDF 原文。
+        引文只证明文字来自原文；关系是否成立、公式是否准确仍需你判断。
       </p>
       <p className="knowledge-source">
         来源：{providerDisplayLabel(analysis.providerLabel)} · 规则{' '}
@@ -916,9 +915,7 @@ function DifficultyBlock({
 
       {!scan.enabled ? (
         <>
-          <p className="knowledge-difficulty-intro">
-            打开后，模型会读当前这一页，标出值得停下来理解的位置：核心概念、定义、定理、公式、算法步骤、前置知识。一次只分析当前页，分析过的页面会被缓存。
-          </p>
+          <p className="knowledge-difficulty-intro">按页识别本页的核心概念、公式与前置知识。</p>
           <p className="knowledge-difficulty-cost">
             {online
               ? '会调用在线模型，每一次分析都可能产生费用。'
@@ -1076,11 +1073,6 @@ function DifficultyBlock({
               ))}
             </ul>
           )}
-
-          <p className="knowledge-difficulty-caveat">
-            这些是 AI
-            给出的理解建议，不是论文原文，也没有经过引用校验——它们的引文只保证「逐字出现在这一页」。
-          </p>
         </>
       )}
     </section>
@@ -1183,18 +1175,8 @@ export function KnowledgePanel({
       )}
 
       <div className="knowledge-panel-scroll">
-        {scan !== undefined && (
-          <DifficultyBlock
-            scan={scan}
-            online={online}
-            currentPage={currentPage}
-            onShow={onShowDifficulty ?? (() => undefined)}
-          />
-        )}
-
         <section className="knowledge-panel-block" aria-label="本地已有知识">
           <h3>本地已有知识</h3>
-          <p className="concept-hint">这一部分是本地知识库里的内容，打开面板不会调用模型。</p>
           {local === null || local.matches.length === 0 ? (
             <p className="concept-hint">还没有与这段文字直接相关的概念。</p>
           ) : (
@@ -1219,16 +1201,10 @@ export function KnowledgePanel({
         <section className="knowledge-panel-block" aria-label="分析知识关联">
           <h3>分析知识关联</h3>
           {phase === 'idle' && (
-            <>
-              <p className="concept-hint">
-                需要模型参与时，先在这里生成上下文计划：它会列出要发送的段落、页码和字数。
-                生成计划不会调用模型；你确认之后才会。
-              </p>
-              <button type="button" className="btn btn-primary" onClick={analysis.prepare}>
-                <CircleDot size={14} aria-hidden="true" />
-                分析知识关联
-              </button>
-            </>
+            <button type="button" className="btn btn-primary" onClick={analysis.prepare}>
+              <CircleDot size={14} aria-hidden="true" />
+              分析知识关联
+            </button>
           )}
 
           {phase === 'planning' && (
@@ -1328,6 +1304,16 @@ export function KnowledgePanel({
             <p className="concept-hint">这次没有得到可用的建议。</p>
           )}
         </section>
+
+        {/* 难点块排在分析区之后：发送前确认的段落预览要一眼读完，不被启用入口挤到滚动区外。 */}
+        {scan !== undefined && (
+          <DifficultyBlock
+            scan={scan}
+            online={online}
+            currentPage={currentPage}
+            onShow={onShowDifficulty ?? (() => undefined)}
+          />
+        )}
       </div>
     </aside>
   );

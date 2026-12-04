@@ -16,13 +16,17 @@
 
 ## 功能
 
-- **论文库**：导入 PDF、编辑元数据、按标题/作者/年份/阅读进度排序与筛选、处理重复文件、跨库搜索。
-- **阅读器**：PDF.js 渲染、翻页与缩放、适应宽度、目录、书签、选段高亮与笔记、阅读队列；侧栏与阅读面板可以拖动调宽，窄窗口下自动变为浮层。
-- **AI 精读**：对选中段落提问、翻译、解释公式与概念；回答中的引用必须逐字来自本次发送的原文，否则不会显示为可点击引用。
-- **知识库**：概念、概念关系、学习前置关系、证据与候选；把笔记和原文引用挂到概念上，并能跳回论文对应位置。
+- **论文库**：导入 PDF、编辑元数据、按标题/作者/年份/阅读进度排序与筛选、处理重复文件、跨库搜索；DOI/arXiv 标识符查重与一键按需元数据补全（Crossref / arXiv / OpenAlex）。
+- **阅读器**：PDF.js 渲染、翻页与缩放（捏合手势、`⌘ +/−` 快捷键、适应宽度）、文内链接跳转、目录、书签、选段高亮与笔记、阅读队列；侧栏与阅读面板可以拖动调宽，窄窗口下自动变为浮层。界面字号支持 `⌘ +/−` 分级缩放，不影响 PDF 页面本身。
+- **AI 精读**：对选中段落提问、翻译、解释公式与概念；回答中的引用必须逐字来自本次发送的原文，否则不会显示为可点击引用。`**加粗**` 强调与 LaTeX 公式按语义渲染。
+- **全文知识背景（Knowledge Brief）**：预先对整篇论文生成一份结构化背景，随每次提问附给模型——300 页的长书也能问第 12 章，配合问题关键词召回不丢上下文。
+- **核心引用定向精要**：本地零 Token 识别参考文献与正文引用语境，按需拉取被引文献的轻量摘要（Crossref / arXiv / OpenAlex，绝不下载 PDF），一次批量总结「与本文直接相关的机制与差异」，并注入后续问答上下文。
+- **回复偏好**：输出语言、详细程度、输出格式、讲解风格与领域视角，在设置弹窗配置、在 AI 面板快捷切换；偏好只影响呈现方式，引用校验与防注入规则不变。
+- **思考强度**：按模型提供方 API 的原生档位标定（如 DeepSeek `reasoning_effort` 的 `none / low / high / max`），不转译、不归并；没有思考能力的提供方不显示该控件。
+- **知识库**：概念、概念关系、学习前置关系、证据与候选；把笔记和原文引用挂到概念上，并能跳回论文对应位置；按页扫描难点标记。
 - **全局笔记与搜索**：跨论文查看、检索笔记与标注，快速回到原文。
 - **本地优先**：项目、笔记、标注与设置保存在本机；PDF 字节存放在 IndexedDB；支持导出/恢复备份。
-- **桌面体验**：Tauri 2 打包为 Windows 安装包，支持浅色/深色/纯黑主题与窄窗口布局。
+- **桌面体验**：Tauri 2 打包为 Windows 安装包（NSIS）与 macOS `.app` / `.dmg`；macOS 支持原生 Vibrancy 侧栏与液态玻璃悬浮层，浅色/深色/纯黑主题与窄窗口布局。
 
 ## 技术栈
 
@@ -30,7 +34,7 @@
 | ------------ | ----------------------------------------------------------------- |
 | 前端         | React 19、TypeScript 6、Vite 8、PDF.js 6、KaTeX、lucide-react     |
 | 本地 AI 服务 | Node.js（`server/`，原生 `http`，无框架）                         |
-| 桌面壳       | Tauri 2、Rust、NSIS                                               |
+| 桌面壳       | Tauri 2、Rust、NSIS；macOS：.app / WKWebView                      |
 | 测试与质量   | Vitest、Testing Library、ESLint、Prettier、Playwright（验收脚本） |
 
 ## 架构
@@ -62,6 +66,7 @@
 - Node.js **22.13+**
 - 桌面开发/打包额外需要：Rust stable 工具链、WebView2 Runtime、Tauri 的 Windows 构建依赖
 - Windows 安装包使用 NSIS
+- macOS 开发/打包额外需要：macOS **14.4+**、Xcode Command Line Tools、Rust stable 工具链；目前只构建 Apple Silicon 版本
 
 ### 浏览器开发
 
@@ -86,6 +91,10 @@ npm run desktop:build
 ```
 
 产物位于 `src-tauri/target/release/bundle/nsis/`。安装包按当前用户安装，并内置 WebView2 引导程序。
+
+macOS 上同样运行 `npm run desktop:build`，产物是 `src-tauri/target/release/bundle/macos/Research Workspace.app`。
+macOS 配置在 `src-tauri/tauri.macos.conf.json`，只在 macOS 构建时合并；默认只打 `.app`，
+需要 `.dmg` 时手动运行 `npm run desktop:build -- --bundles dmg`。当前版本未签名、未公证。
 
 ### 质量门禁
 
@@ -125,13 +134,19 @@ AI_PROVIDER=deepseek AI_API_KEY=sk-… npm run ai:serve
 保存失败时保留旧配置与旧运行状态。界面分别报告“配置已保存”、服务启动中和启动失败，
 保存成功不等于在线服务已经就绪。
 
-Key 按供应商分别写入系统凭据存储（Windows Credential Manager），并与保存时的 API 地址
-（协议与主机，含端口）绑定；更换 API 地址后需要在设置里重新保存 Key，旧 Key 不会被发往新地址。前端之后只能读到
-“这个供应商是否已配置”，没有任何接口可以取回明文。
+Key 按供应商分别写入系统凭据存储（Windows Credential Manager；macOS 为登录钥匙串），
+前端之后只能读到“这个供应商是否已配置”，没有任何接口可以取回明文。Windows 端的 Key 还与
+保存时的 API 地址（协议与主机，含端口）绑定：更换 API 地址后需要在设置里重新保存 Key，
+旧 Key 不会被发往新地址。
 
-思考强度只对 DeepSeek 显示（`none` / `low` / `high` / `max`）；其他供应商按标准
-OpenAI 兼容协议发送请求，不携带 DeepSeek 专有字段。设置页还可以配置请求数、
-单次 token 与会话 token 预算。
+思考强度按提供方 API 的原生档位标定，只对声明了思考能力的提供方显示——DeepSeek 为
+`reasoning_effort` 的 `none` / `low` / `high` / `max`，请求体里同时显式携带
+`thinking` 与 `reasoning_effort`，避免继承上游默认；其他供应商按标准 OpenAI 兼容
+协议发送请求，不携带专有字段。提问面板里也能按请求临时调整档位。
+
+**回复与提示词偏好**（输出语言 / 详细程度 / 输出格式 / 讲解风格 / 领域视角）只有这五个
+白名单槽位可以进入系统提示词模板；`domain` 标签会被去控制字符并裁到 40 字。
+设置页还可以配置请求数、单次 token 与会话 token 预算。
 
 ### 安全边界
 
@@ -150,6 +165,15 @@ OpenAI 兼容协议发送请求，不携带 DeepSeek 专有字段。设置页还
 - PDF 原始字节保存在 IndexedDB。
 - 备份与恢复在应用内完成；恢复前会展示将发生的变化。
 - 卸载应用不会自动删除 WebView 数据目录；需要彻底清理时请手动删除对应应用数据目录。
+- macOS 的数据位置：`~/Library/WebKit/com.researchworkspace.desktop`（LocalStorage、IndexedDB）与
+  `~/Library/Application Support/com.researchworkspace.desktop`（偏好文件）。卸载同样不会删除它们。
+
+### macOS 已知限制
+
+- 开发构建使用 ad-hoc 签名，钥匙串条目的访问控制绑定签名；每次重新编译后系统可能重新询问是否允许访问，这是预期行为。
+- 原生 Overlay 标题栏在窗口失焦时，点击标题区不能拖动窗口；拖动条本身不受影响。
+- 目前只支持 Apple Silicon，未签名、未公证；分发给他人前需要自行签名并处理 node 的 JIT entitlement。
+- 关窗口只是隐藏，应用和本地 AI 服务继续运行；用 Cmd+Q 才会真正退出。
 
 ### 恢复保护与多窗口
 

@@ -13,7 +13,7 @@
  * It never retries. A failed call is reported; asking again is the reader's decision.
  *
  * What is deliberately *not* sent: `thinking` and `reasoning_effort`. Those are DeepSeek's own
- * parameters (see `deepseek.mjs`, which passes them in through `extraBody`). An unknown field is
+ * parameters (see `deepseek.mjs`, which supplies them through `dialectBody`). An unknown field is
  * rejected outright by several providers, so the generic adapter sends only the documented
  * chat-completions fields.
  */
@@ -173,10 +173,21 @@ export function createChatCompletionsProvider({
   apiKey,
   baseUrl,
   model,
-  /** Parameters specific to the provider's dialect; empty for a plain compatible endpoint. */
-  extraBody = {},
+  /**
+   * Parameters specific to the provider's dialect. A function rather than a static object so a
+   * per-call setting (the reasoning effort from the ask panel) can be honoured without the
+   * provider being rebuilt: `null` sends nothing extra, which is right for every plain
+   * OpenAI-compatible endpoint — an unknown field is rejected outright by several providers.
+   */
+  dialectBody = null,
   /** Shown next to the cost warning; `null` when the provider has no thinking switch. */
   reasoning = null,
+  /**
+   * The provider's own reasoning tiers, in its own vocabulary — declared by the dialect, not
+   * translated into a shared scale. Absent for providers whose API has no thinking switch,
+   * which is exactly what the interface should then show: nothing.
+   */
+  reasoningTiers,
   timeoutMs = 60_000,
   maxResponseBytes = MAX_RESPONSE_BYTES,
   fetchImpl = fetch,
@@ -190,8 +201,9 @@ export function createChatCompletionsProvider({
     model,
     label: `${label} ${model}`,
     reasoning,
+    ...(reasoningTiers === undefined ? {} : { reasoningTiers }),
 
-    async complete({ system, messages, maxTokens, signal, temperature = 0.3 }) {
+    async complete({ system, messages, maxTokens, signal, temperature = 0.3, reasoningEffort }) {
       // Temperature is per call. The knowledge path asks for 0: it is a classification task and
       // the reader is going to check every relation, so sampling variety buys nothing. 0 does not
       // make the service deterministic — batching and hardware can still change logits — it only
@@ -245,7 +257,7 @@ export function createChatCompletionsProvider({
               // is the exact shape that failed on a real reply: the model escaped its own protocol
               // into `answer` and the envelope never closed. The one part that must be JSON is
               // small, and it is checked rather than trusted.
-              ...extraBody,
+              ...(dialectBody === null ? {} : dialectBody({ reasoningEffort })),
             }),
             signal: controller.signal,
             // Rust's `/models` request already refuses redirects for this exact reason. Following

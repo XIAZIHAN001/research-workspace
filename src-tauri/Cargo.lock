@@ -2981,12 +2981,14 @@ name = "research-workspace"
 version = "0.13.2"
 dependencies = [
  "reqwest 0.12.28",
+ "security-framework",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-single-instance",
  "uuid",
+ "window-vibrancy",
  "windows-sys 0.61.2",
  "zeroize",
 ]

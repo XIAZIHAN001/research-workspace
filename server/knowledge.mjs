@@ -21,6 +21,7 @@
 
 import { LIMITS } from './config.mjs';
 import { collapse, isRecord, sliceArray, sliceObject, tryParse } from './citations.mjs';
+import { buildKnowledgeIntro, normalizePromptPrefs } from './promptTemplates.mjs';
 
 const OPEN = '<paper_text>';
 const CLOSE = '</paper_text>';
@@ -258,6 +259,11 @@ export function normalizeKnowledgeRequest(raw, limits = LIMITS) {
     }
   }
 
+  // The knowledge flow's JSON contract is protocol, so only the presentation slots travel:
+  // language and the sanitised domain label prepend two lines to the system message.
+  const promptPrefs = normalizePromptPrefs(raw.promptPrefs);
+  if (!promptPrefs.ok) return { ok: false, message: promptPrefs.message };
+
   return {
     ok: true,
     value: {
@@ -267,6 +273,7 @@ export function normalizeKnowledgeRequest(raw, limits = LIMITS) {
       passages,
       existingConcepts,
       existingRelations,
+      promptPrefs: promptPrefs.value,
     },
   };
 }
@@ -328,8 +335,11 @@ export function buildKnowledgeMessages(request) {
     lines.push(`读者的关注点：${neutraliseDelimiters(request.focus)}`, '');
   }
   lines.push(`任务：按系统消息里的规则，分析这段原文涉及的概念与关系。只输出那个 JSON 对象。`);
+  // The reader's language/domain preferences prepend two presentation lines; the JSON contract
+  // in KNOWLEDGE_SYSTEM itself is protocol and stays byte-stable.
+  const intro = buildKnowledgeIntro(request.promptPrefs);
   return {
-    system: KNOWLEDGE_SYSTEM,
+    system: `${intro}\n\n${KNOWLEDGE_SYSTEM}`,
     messages: [{ role: 'user', content: lines.join('\n') }],
   };
 }

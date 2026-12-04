@@ -88,6 +88,18 @@ export function applyUiFont(root: HTMLElement, font: UiFont): void {
   root.dataset.uiFont = font;
 }
 
+/**
+ * 原生 Cmd/Ctrl + = / - / 0 的界面字号步进（阅读器之外）。
+ *
+ * `in` 沿默认 → 大 → 更大爬升，`out` 反向回落，`0`（fit）复位到默认——与 Safari
+ * 「放大文字 / 还原实际大小」的语义一致。已达端点时按键不产生变化。
+ */
+export function stepUiFont(current: UiFont, action: 'in' | 'out' | 'fit'): UiFont {
+  if (action === 'fit') return 'default';
+  if (action === 'in') return current === 'default' ? 'large' : 'larger';
+  return current === 'larger' ? 'large' : 'default';
+}
+
 export function applyScrollEdge(root: HTMLElement, edge: ScrollEdge): void {
   root.dataset.scrollEdge = edge;
 }

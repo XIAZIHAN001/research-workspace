@@ -1,9 +1,10 @@
 //! Persistent storage for API keys.
 //!
 //! Keys belong to the operating system's credential store, not to this application's data
-//! directory and not to the webview. On Windows that is the Credential Manager: a generic
-//! credential scoped to the current user, addressed by a target name that carries the provider
-//! id. The front end can learn whether a key exists for a provider; it can never read one back.
+//! directory and not to the webview. On Windows that is the Credential Manager, on macOS the
+//! login keychain: a generic credential scoped to the current user, addressed by a target name
+//! that carries the provider id. The front end can learn whether a key exists for a provider; it
+//! can never read one back.
 //!
 //! On other platforms the interface exists but refuses, and says so. Claiming Linux support
 //! before it has been built and run there would be worse than an honest error.
@@ -496,7 +497,110 @@ mod platform {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+mod platform {
+    // macOS 适配：钥匙串（generic password）。service 用 target_name，account 与 Windows 的
+    // UserName 保持一致，这样两个平台存的是同一个概念上的条目。
+    use security_framework::base::Error;
+    use security_framework::passwords::{
+        delete_generic_password, generic_password, set_generic_password, PasswordOptions,
+    };
+
+    const ACCOUNT: &str = "research-workspace-api-key";
+    /// errSecItemNotFound：条目不存在。读取时视为"未配置"，删除时视为已经达到目标状态。
+    const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
+
+    fn is_not_found(error: &Error) -> bool {
+        error.code() == ERR_SEC_ITEM_NOT_FOUND
+    }
+
+    pub fn get(target_name: &str) -> Result<Option<String>, String> {
+        let result = generic_password(PasswordOptions::new_generic_password(target_name, ACCOUNT));
+        let mut bytes = match result {
+            Ok(bytes) => bytes,
+            Err(error) if is_not_found(&error) => return Ok(None),
+            Err(error) => {
+                return Err(format!(
+                    "读取系统凭据失败（macOS 钥匙串错误 {}）。",
+                    error.code()
+                ));
+            }
+        };
+        let text = String::from_utf8(bytes.clone());
+        // The copy exists only long enough to become a String; wipe it either way.
+        bytes.fill(0);
+        match text {
+            Ok(value) => Ok(Some(value)),
+            Err(_) => Err("系统凭据不是有效的文本，已拒绝使用。".to_string()),
+        }
+    }
+
+    pub fn set(target_name: &str, key: &str) -> Result<(), String> {
+        set_generic_password(target_name, ACCOUNT, key.as_bytes()).map_err(|error| {
+            format!(
+                "写入系统凭据失败（macOS 钥匙串错误 {}）。",
+                error.code()
+            )
+        })
+    }
+
+    pub fn delete(target_name: &str) -> Result<(), String> {
+        match delete_generic_password(target_name, ACCOUNT) {
+            Ok(()) => Ok(()),
+            Err(error) if is_not_found(&error) => Ok(()),
+            Err(error) => Err(format!(
+                "删除系统凭据失败（macOS 钥匙串错误 {}）。",
+                error.code()
+            )),
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::{delete, get, set};
+        use uuid::Uuid;
+
+        /// A keychain entry this test creates and deletes. It never touches the application's
+        /// own target, so running the suite cannot disturb a real configured key.
+        ///
+        /// These tests really do read and write the login keychain; macOS may ask for permission
+        /// the first time each rebuilt binary runs them.
+        fn test_target() -> String {
+            format!("ResearchWorkspace/__test__/{}", Uuid::new_v4())
+        }
+
+        #[test]
+        fn round_trips_a_key_through_the_keychain() {
+            let target = test_target();
+            let key = "sk-phase11-test-value-0123456789";
+            set(&target, key).expect("write a test credential");
+            let read = get(&target).expect("read the test credential");
+            assert_eq!(read.as_deref(), Some(key));
+            delete(&target).expect("delete the test credential");
+            assert!(get(&target).expect("read after delete").is_none());
+        }
+
+        #[test]
+        fn deleting_an_absent_credential_is_not_an_error() {
+            let target = test_target();
+            delete(&target).expect("delete an absent credential");
+        }
+
+        #[test]
+        fn replaces_an_existing_value() {
+            let target = test_target();
+            set(&target, "sk-first-value-000000").expect("write first");
+            set(&target, "sk-second-value-00000").expect("replace");
+            assert_eq!(
+                get(&target).expect("read").as_deref(),
+                Some("sk-second-value-00000")
+            );
+            delete(&target).expect("cleanup");
+        }
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 mod platform {
     const MESSAGE: &str = "当前平台还没有接入系统凭据存储；Linux 版本尚未编译和验证。";
 
