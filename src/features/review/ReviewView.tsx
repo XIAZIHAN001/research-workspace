@@ -2,7 +2,7 @@ import { GraduationCap } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { Concept, ConceptEvidence } from '../../domain/knowledge';
 import type { Paper } from '../../domain/papers';
-import { isMacDesktop } from '../../services/desktop/platform';
+import { desktopDragRegion, isMacDesktop } from '../../services/desktop/platform';
 import {
   describeDueIn,
   isDue,
@@ -98,8 +98,7 @@ export function ReviewView({ concepts, evidence, papers, cards, now, onGrade }: 
       /* macOS：页面空白带也是拖动区（'true' 只作用于 section 本体的 padding/空隙）。 */
       data-tauri-drag-region={isMacDesktop() ? 'true' : undefined}
     >
-      {/* macOS：头部整行是拖动区（deep = 子树内任意位置可拖，按钮等可点击元素自动豁免）。 */}
-      <header className="library-head" data-tauri-drag-region={isMacDesktop() ? 'deep' : undefined}>
+      <header className="library-head" data-tauri-drag-region={desktopDragRegion()}>
         <h1 id="review-title" className="library-title">
           复习
         </h1>

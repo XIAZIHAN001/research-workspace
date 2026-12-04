@@ -1,5 +1,13 @@
 import { PanelLeftOpen } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import type { CSSProperties } from 'react';
 import { CreateProjectDialog } from '../features/projects/CreateProjectDialog';
 import { ProjectView } from '../features/projects/ProjectView';
@@ -60,7 +68,8 @@ import { shortcutBlocked, togglesSidebar, readerZoomShortcut } from './shortcuts
 import { stepUiFont } from '../features/theme/appearancePrefs';
 import { WindowBar } from './WindowBar';
 import { isDesktopApp } from '../services/desktop/aiService';
-import { isMacOS } from '../services/desktop/platform';
+import { isMacOS, isWindows } from '../services/desktop/platform';
+import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 
@@ -139,6 +148,9 @@ export function App({
   const sidebar = useSidebar();
   const toggleSidebar = sidebar.toggle;
   const desktop = isDesktopApp();
+  const macos = desktop && isMacOS();
+  const windows = desktop && isWindows();
+  const platform = macos ? 'macos' : windows ? 'windows' : undefined;
   // The paper preference is owned here so the reader's toolbar and Settings › 阅读偏好 are
   // one state, not two that can drift apart while both are mounted.
   const paperMode = usePaperMode(theme.resolved);
@@ -193,31 +205,52 @@ export function App({
    * leaves the record untouched.
    */
   const titleRepairs = useRef(new Set<string>());
-  // macOS 适配：给根元素打平台标记。样式据此给原生红黄绿留出位置，并收起
-  // Windows 风格的自绘窗口按钮。浏览器里不渲染窗口条，因此不需要标记。
-  useEffect(() => {
-    if (!isDesktopApp() || !isMacOS()) return;
-    document.documentElement.dataset.platform = 'macos';
+  useLayoutEffect(() => {
+    if (platform === undefined) return;
+    const root = document.documentElement;
+    root.dataset.platform = platform;
     return () => {
-      delete document.documentElement.dataset.platform;
+      delete root.dataset.platform;
+      delete root.dataset.acrylic;
     };
-  }, []);
+  }, [platform]);
+
+  // 只有原生 Acrylic 成功启用后，窗口顶栏才允许透出系统材质。
+  useEffect(() => {
+    if (!windows) return;
+    let disposed = false;
+    const syncSurface = (enabled: boolean) => {
+      if (disposed) return;
+      const root = document.documentElement;
+      if (enabled) root.dataset.acrylic = 'true';
+      else delete root.dataset.acrylic;
+    };
+    void invoke<boolean>('set_windows_acrylic_theme', {
+      theme: theme.resolved,
+      followsSystem: theme.pref === 'system',
+    }).then(syncSurface, () => {
+      syncSurface(false);
+    });
+    return () => {
+      disposed = true;
+    };
+  }, [windows, theme.resolved, theme.pref]);
 
   // macOS 适配：让原生窗口外观跟随应用主题（连续深浅档位只映射到 light / dark）。
   // 红黄绿、系统菜单与原生文件选择器因此不会在浅色界面里保持深色。
   useEffect(() => {
-    if (!desktop || !isMacOS()) return;
+    if (!macos) return;
     void getCurrentWindow()
       .setTheme(theme.resolved)
       .catch(() => {
         /* 窗口外观设置失败不影响页面主题。 */
       });
-  }, [desktop, theme.resolved]);
+  }, [macos, theme.resolved]);
 
   // macOS 适配：全屏时不再需要红绿灯安全区，侧栏顶部恢复普通行高。
   const [fullscreen, setFullscreen] = useState(false);
   useEffect(() => {
-    if (!desktop || !isMacOS()) return;
+    if (!macos) return;
     const appWindow = getCurrentWindow();
     let mounted = true;
     const sync = (): void => {
@@ -233,7 +266,7 @@ export function App({
         unlisten();
       });
     };
-  }, [desktop]);
+  }, [macos]);
 
   // macOS 适配：全屏时页面标题栏收起，侧栏开关由系统菜单栏的“显示/隐藏侧栏”触发。
   useEffect(() => {
@@ -623,7 +656,7 @@ export function App({
       )}
 
       <main className="main">
-        {desktop && isMacOS() && !sidebar.open && view !== 'reader' && (
+        {macos && !sidebar.open && view !== 'reader' && (
           <div
             className="main-drag-strip"
             data-fullscreen={fullscreen ? 'true' : 'false'}
@@ -698,7 +731,7 @@ export function App({
               layoutPreset={layout.preset}
               paperMode={paperMode}
               focus={readingFocus}
-              macos={desktop && isMacOS()}
+              macos={macos}
               sidebarOpen={sidebar.open}
               onOpenSidebar={() => {
                 sidebar.setOpen(true);
@@ -1221,7 +1254,7 @@ export function App({
   // macOS 不再渲染独立窗口条：红黄绿落在侧栏顶部，侧栏收起时由主内容的拖动带顶替。
   return (
     <div className="desktop-frame">
-      {!isMacOS() && (
+      {!macos && (
         <WindowBar
           sidebarOpen={sidebar.open}
           onOpenSidebar={() => {

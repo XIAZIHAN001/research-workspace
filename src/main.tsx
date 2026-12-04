@@ -22,9 +22,9 @@ import './styles/desktop.css';
 // Scroll edge fades for the app's scrolling surfaces. Before apple.css so the presentation
 // layer can still win where the two ever disagree.
 import './styles/scroll-edges.css';
-// Presentation only, imported last: it settles the surface hierarchy, type ladder and accent
-// on top of the component stylesheets without touching any behaviour.
+// Shared presentation first, then the Windows desktop overrides.
 import './styles/apple.css';
+import './styles/windows.css';
 
 const container = document.getElementById('root');
 if (container === null) throw new Error('Missing #root element');
