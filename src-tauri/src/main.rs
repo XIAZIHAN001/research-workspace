@@ -558,10 +558,16 @@ async fn list_ai_models(
     };
 
     let requested = providers::normalize_base_url(base_url.as_deref().unwrap_or(""));
+    let stored_base = providers::normalize_base_url(&stored_base_url);
+    // A stored key belongs to the address it was saved with. The caller may have just edited the
+    // endpoint in the form without saving: falling back to the stored key would send that key to
+    // a host it was never confirmed for. An edited, unsaved address therefore requires the key
+    // to be typed again — re-confirmation on cross-endpoint change, not silent reuse.
+    let address_changed = !requested.is_empty() && requested != stored_base;
     let base = if !requested.is_empty() {
         requested
     } else {
-        let stored = providers::normalize_base_url(&stored_base_url);
+        let stored = stored_base.clone();
         // The stored endpoint belongs to the stored provider; asking a different provider for its
         // catalogue must not borrow someone else's address.
         if stored_provider == provider && !stored.is_empty() {
@@ -575,6 +581,10 @@ async fn list_ai_models(
     }
     providers::validate_base_url(&base)?;
 
+    // A stored key belongs to the address it was saved with. The caller may have just edited the
+    // endpoint in the form without saving: falling back to the stored key would send that key to
+    // a host it was never confirmed for. An edited, unsaved address therefore requires the key
+    // to be typed again — re-confirmation on cross-endpoint change, not silent reuse.
     let mut key = match api_key {
         Some(value) if !value.trim().is_empty() => {
             let candidate = value.trim().to_string();
@@ -592,8 +602,16 @@ async fn list_ai_models(
             }
             candidate
         }
-        _ => credentials::get_for(&provider)?
-            .ok_or_else(|| "还没有保存这个提供方的 API Key，可以先保存再获取模型列表。".to_string())?,
+        _ => {
+            if address_changed {
+                return Err(
+                    "API 地址已被修改但尚未保存，与已存 Key 绑定的地址不一致；请填写这一地址使用的 API Key。"
+                        .to_string(),
+                );
+            }
+            credentials::get_for(&provider)?
+                .ok_or_else(|| "还没有保存这个提供方的 API Key，可以先保存再获取模型列表。".to_string())?
+        }
     };
 
     let outcome = fetch_models(&base, &key).await;

@@ -18,6 +18,9 @@ export interface ReproductionProgress {
   phase: 'idle' | 'generating' | 'error';
   /** 失败时的一句话原因，面板据此提示而不是静默失败。 */
   notice: string | null;
+  /** 本次请求实际打包的页数与字符数；生成中可见，重新生成时同样更新。 */
+  pagesSent?: number;
+  charsSent?: number;
 }
 
 export interface ReproductionStartInput {
@@ -99,6 +102,12 @@ export function useReproduction(
             });
             return;
           }
+          setState({
+            phase: 'generating',
+            notice: null,
+            pagesSent: passages.length,
+            charsSent: total,
+          });
 
           const request: AiAskRequest = {
             mode: 'ask',

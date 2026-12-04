@@ -22,6 +22,15 @@ import {
 import type { PaperPdf, PaperReading } from './pdfFile';
 import type { Project } from './project';
 import type { ProjectsState } from './projectsState';
+import {
+  MAX_REPRODUCTION_PITFALLS,
+  MAX_REPRODUCTION_REQUIREMENTS,
+  MAX_REPRODUCTION_STEPS,
+  MAX_STEP_PITFALLS,
+  isReproductionStepKind,
+  type PaperReproduction,
+  type ReproductionStep,
+} from './reproduction';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -246,6 +255,7 @@ function parsePaper(value: unknown): Paper | null {
     summary,
     knowledgeBrief,
     citedWorks,
+    reproduction,
     createdAt,
     updatedAt,
   } = value;
@@ -271,7 +281,91 @@ function parsePaper(value: unknown): Paper | null {
   if (parsedBrief !== undefined) paper.knowledgeBrief = parsedBrief;
   const parsedCitedWorks = parsePaperCitedWorksBrief(citedWorks);
   if (parsedCitedWorks !== undefined) paper.citedWorks = parsedCitedWorks;
+  const parsedReproduction = parsePaperReproduction(reproduction);
+  if (parsedReproduction !== undefined) paper.reproduction = parsedReproduction;
   return paper;
+}
+
+/**
+ * A malformed reproduction plan is dropped like every other derived paper field: the record
+ * survives, the plan does not. Steps whose required fields are missing are filtered out; a plan
+ * with no readable step at all fails entirely, mirroring how it was generated (never save half
+ * a plan).
+ */
+function parsePaperReproduction(value: unknown): PaperReproduction | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) return undefined;
+  const { steps, provider, providerLabel, model, online, createdAt } = value;
+  if (!Array.isArray(steps)) return undefined;
+  if (typeof provider !== 'string' || typeof providerLabel !== 'string') return undefined;
+  if (typeof model !== 'string' || typeof online !== 'boolean') return undefined;
+  if (typeof createdAt !== 'number') return undefined;
+
+  const rawEnvironment = isRecord(value.environment) ? value.environment : {};
+  const environment: PaperReproduction['environment'] = {
+    requirements: boundedStringList(
+      rawEnvironment.requirements,
+      MAX_REPRODUCTION_REQUIREMENTS,
+      200,
+    ),
+  };
+  if (typeof rawEnvironment.language === 'string' && rawEnvironment.language.trim() !== '') {
+    environment.language = rawEnvironment.language.trim().slice(0, 160);
+  }
+  if (typeof rawEnvironment.framework === 'string' && rawEnvironment.framework.trim() !== '') {
+    environment.framework = rawEnvironment.framework.trim().slice(0, 160);
+  }
+  if (typeof rawEnvironment.code === 'string' && rawEnvironment.code.trim() !== '') {
+    environment.code = rawEnvironment.code.trim().slice(0, 300);
+  }
+
+  const parsedSteps: ReproductionStep[] = [];
+  for (const entry of steps.slice(0, MAX_REPRODUCTION_STEPS)) {
+    if (!isRecord(entry)) continue;
+    const { id, title, detail, kind, done } = entry;
+    if (typeof id !== 'string' || id === '') continue;
+    if (typeof title !== 'string' || title.trim() === '') continue;
+    if (typeof detail !== 'string' || detail.trim() === '') continue;
+    if (typeof done !== 'boolean') continue;
+    parsedSteps.push({
+      id,
+      title: title.trim(),
+      detail: detail.trim(),
+      kind: isReproductionStepKind(kind) ? kind : 'other',
+      pitfalls: boundedStringList(entry.pitfalls, MAX_STEP_PITFALLS, 300),
+      done,
+    });
+  }
+  if (parsedSteps.length === 0) return undefined;
+
+  const plan: PaperReproduction = {
+    environment,
+    steps: parsedSteps,
+    pitfalls: boundedStringList(value.pitfalls, MAX_REPRODUCTION_PITFALLS, 400),
+    provider,
+    providerLabel,
+    model,
+    online,
+    createdAt,
+  };
+  if (typeof value.pdfSha256 === 'string' && /^[0-9a-f]{64}$/.test(value.pdfSha256)) {
+    plan.pdfSha256 = value.pdfSha256;
+  }
+  return plan;
+}
+
+/** Strings only, deduplicated, bounded in count and length. */
+function boundedStringList(value: unknown, maxItems: number, maxChars: number): string[] {
+  if (!Array.isArray(value)) return [];
+  const out: string[] = [];
+  for (const entry of value) {
+    if (typeof entry !== 'string') continue;
+    const item = entry.trim().slice(0, maxChars);
+    if (item === '' || out.includes(item)) continue;
+    out.push(item);
+    if (out.length >= maxItems) break;
+  }
+  return out;
 }
 
 /**

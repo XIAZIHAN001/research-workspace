@@ -314,13 +314,33 @@ describe('the service as a whole', () => {
   });
 
   it('stops after the per-minute request budget', async () => {
-    const { base } = await service();
+    // The per-caller wall is tested separately; raise it here so one caller can reach the
+    // process-wide budget and this test keeps testing exactly that budget.
+    const { base } = await service({
+      limits: {
+        requestsPerMinute: 30,
+        concurrentRequests: 4,
+        requestsPerCallerPerMinute: 100,
+        callerSlots: 256,
+      },
+    });
     const statuses = [];
     for (let index = 0; index < 32; index += 1) {
       const response = await postJson(base, '/api/ai/ask', validAsk());
       statuses.push(response.status);
     }
     expect(statuses.filter((status) => status === 200).length).toBe(30);
+    expect(statuses.at(-1)).toBe(429);
+  });
+
+  it('stops a single caller before the process-wide budget is reached', async () => {
+    const { base } = await service();
+    const statuses = [];
+    for (let index = 0; index < 12; index += 1) {
+      const response = await postJson(base, '/api/ai/ask', validAsk());
+      statuses.push(response.status);
+    }
+    expect(statuses.filter((status) => status === 200).length).toBe(10);
     expect(statuses.at(-1)).toBe(429);
   });
 

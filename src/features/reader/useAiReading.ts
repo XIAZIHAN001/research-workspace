@@ -89,6 +89,8 @@ export interface AiAskPrefs {
 }
 
 export interface AiTurn {
+  /** Identifies the request that created this turn, so a late outcome lands on its own turn. */
+  id: number;
   mode: AiMode;
   question: string;
   request: AiAskRequest;
@@ -107,7 +109,15 @@ export interface AiClient {
   health: typeof fetchAiHealth;
 }
 
-const DEFAULT_CLIENT: AiClient = { ask: askAi, health: fetchAiHealth };
+/**
+ * The transport every AI feature falls back to: the local AI service through the same origin
+ * (or the desktop sidecar). Reader features that take an `AiClient` must use this rather than
+ * disabling themselves when none was injected — an undefined client means "use the default",
+ * not "the feature does not exist".
+ */
+export const DEFAULT_AI_CLIENT: AiClient = { ask: askAi, health: fetchAiHealth };
+
+const DEFAULT_CLIENT = DEFAULT_AI_CLIENT;
 
 /** Follow-up turns carry this much of the conversation back; the rest is dropped. */
 const HISTORY_TURNS = 6;
@@ -123,10 +133,14 @@ export function useAiReading(client: AiClient = DEFAULT_CLIENT) {
   const [session, setSession] = useState<AiSession | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef<AbortController | null>(null);
+  /** The request currently entitled to flip `busy`; a superseded request must not. */
+  const inFlightId = useRef<number | null>(null);
+  const nextTurnId = useRef(1);
 
   const cancel = useCallback(() => {
     inFlight.current?.abort();
     inFlight.current = null;
+    inFlightId.current = null;
     setBusy(false);
   }, []);
 
@@ -152,13 +166,18 @@ export function useAiReading(client: AiClient = DEFAULT_CLIENT) {
         promptPrefs: source.promptPrefs,
       });
 
-      const blank: AiTurn = { mode, question, request, answer: null, failure: null };
+      const turnId = nextTurnId.current;
+      nextTurnId.current += 1;
+      const blank: AiTurn = { id: turnId, mode, question, request, answer: null, failure: null };
       setSession({ source, turns: [...previous, blank] });
       setBusy(true);
 
+      // An earlier question is aborted, not forgotten: its turn stays until its own outcome
+      // arrives (almost always a cancellation), and that outcome must touch only its own turn.
       inFlight.current?.abort();
       const controller = new AbortController();
       inFlight.current = controller;
+      inFlightId.current = turnId;
 
       const options: AiClientOptions = { signal: controller.signal };
       const outcome = await client.ask(request, options);
@@ -167,25 +186,37 @@ export function useAiReading(client: AiClient = DEFAULT_CLIENT) {
         outcome.ok === false &&
         outcome.failure.kind === 'cancelled'
       ) {
-        // A cancelled turn leaves the conversation as it was before the question was asked.
+        // A cancelled turn leaves the conversation without it — but only without *it*. A newer
+        // question may already sit behind it in the list; slicing the tail would delete that.
         setSession((current) =>
-          current === null ? null : { ...current, turns: current.turns.slice(0, -1) },
+          current === null
+            ? null
+            : { ...current, turns: current.turns.filter((turn) => turn.id !== turnId) },
         );
-        setBusy(false);
+        if (inFlightId.current === turnId) {
+          inFlightId.current = null;
+          inFlight.current = null;
+          setBusy(false);
+        }
         return;
       }
 
       setSession((current) => {
         if (current === null) return null;
         const turns = [...current.turns];
-        const last = turns.pop();
-        if (last === undefined) return current;
-        turns.push(
-          outcome.ok ? { ...last, answer: outcome.answer } : { ...last, failure: outcome.failure },
-        );
+        const index = turns.findIndex((turn) => turn.id === turnId);
+        const turn = turns[index];
+        if (index === -1 || turn === undefined) return current;
+        turns[index] = outcome.ok
+          ? { ...turn, answer: outcome.answer }
+          : { ...turn, failure: outcome.failure };
         return { ...current, turns };
       });
-      setBusy(false);
+      if (inFlightId.current === turnId) {
+        inFlightId.current = null;
+        inFlight.current = null;
+        setBusy(false);
+      }
     },
     [client],
   );

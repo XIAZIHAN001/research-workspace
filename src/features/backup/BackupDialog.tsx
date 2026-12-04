@@ -102,8 +102,14 @@ export function BackupDialog({
 
   const handleClose = useCallback(() => {
     if (busy !== null) return;
+    // 恢复成功后，磁盘上已是恢复后的数据，而本页内存里仍是恢复前的快照；继续编辑会
+    // 在下一次保存时用旧快照覆盖恢复结果。所以唯一的退出方式就是重新载入。
+    if (result?.status === 'restored') {
+      onReload();
+      return;
+    }
     onClose();
-  }, [busy, onClose]);
+  }, [busy, onClose, onReload, result]);
 
   const runExport = async (): Promise<void> => {
     setExporting(true);

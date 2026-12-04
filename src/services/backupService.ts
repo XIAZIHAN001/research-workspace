@@ -417,6 +417,58 @@ function removeStrict(store: KeyValueStore | null, key: string): boolean {
   }
 }
 
+/* ------------------------------------------------------------------ *
+ * The restore lock (Web Locks)
+ *
+ * A restore and a start-up recovery both read-modify-write the same journal. Two tabs doing
+ * this concurrently is exactly the "one tab's start-up rolls back the other tab's running
+ * restore" bug: recovery must not even look at the journal while a restore holds it. When Web
+ * Locks is unavailable (very old webview), both sides keep their previous behaviour — the lock
+ * is a coordination layer, not a correctness dependency of the journal itself.
+ * ------------------------------------------------------------------ */
+
+const RESTORE_LOCK_NAME = 'rw.restore-journal';
+
+interface LockManagerLike {
+  request<R>(
+    name: string,
+    options: { ifAvailable?: boolean },
+    callback: (lock: unknown) => Promise<R>,
+  ): Promise<R>;
+  request<R>(name: string, callback: (lock: unknown) => Promise<R>): Promise<R>;
+}
+
+function restoreLocks(): LockManagerLike | null {
+  try {
+    const locks = (navigator as unknown as { locks?: LockManagerLike }).locks;
+    return typeof locks?.request === 'function' ? locks : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Runs `run` while holding the restore lock exclusively. */
+async function holdRestoreLock<R>(run: () => Promise<R>): Promise<R> {
+  const locks = restoreLocks();
+  if (locks === null) return run();
+  return locks.request(RESTORE_LOCK_NAME, run);
+}
+
+/**
+ * Runs `run` only if the restore lock is free. `acquired: false` means another tab is mid-
+ * restore (or mid-recovery) and the caller must not touch the journal at all.
+ */
+async function tryRestoreLock<R>(
+  run: () => Promise<R>,
+): Promise<{ acquired: true; value: R } | { acquired: false }> {
+  const locks = restoreLocks();
+  if (locks === null) return { acquired: true, value: await run() };
+  const outcome = await locks.request(RESTORE_LOCK_NAME, { ifAvailable: true }, async (lock) =>
+    lock === null ? { acquired: false } : { acquired: true, value: await run() },
+  );
+  return outcome as { acquired: true; value: R } | { acquired: false };
+}
+
 /** Puts every written key back to its previous value. Returns false if any write failed. */
 function rollback(
   store: KeyValueStore | null,
@@ -454,8 +506,27 @@ function preferenceWrites(
  * `choice` is the reader's answer to the two questions the file cannot answer: what to do
  * about same-id objects whose content differs, and whether to restore papers whose PDF is
  * missing. Everything else was decided during inspection.
+ *
+ * The whole write (journal → PDFs → LocalStorage → verify → journal cleanup) runs under the
+ * restore lock, so a second tab starting up in the middle can neither observe the half-written
+ * state nor clear the journal of the restore that is still in flight.
  */
 export async function executeRestore(input: {
+  file: File;
+  inspection: BackupInspection;
+  choice: RestoreChoice;
+  current: RestoreSource;
+  currentPreferences: BackupPreferences;
+  storage: KeyValueStore | null;
+  blobs: PdfBlobStore;
+  journal: RestoreJournalStore;
+  now: number;
+  onStage?: (stage: RestoreStage, detail?: string) => void;
+}): Promise<RestoreResult> {
+  return holdRestoreLock(() => executeRestoreUnderLock(input));
+}
+
+async function executeRestoreUnderLock(input: {
   file: File;
   inspection: BackupInspection;
   choice: RestoreChoice;
@@ -726,8 +797,20 @@ export type RestoreRecovery = 'none' | 'completed' | 'clean' | 'rolled-back' | '
  * It answers the only question that matters after a crash: did the restore finish, not start,
  * or stop in the middle? A mixture means the old values go back — the alternative is a
  * workspace where projects point at knowledge that was never written.
+ *
+ * While another tab holds the restore lock, a restore is running right now: its journal is
+ * live and its writes are in progress, so the only correct action is to leave it alone.
  */
 export async function recoverInterruptedRestore(input?: {
+  storage?: KeyValueStore | null;
+  journal?: RestoreJournalStore;
+}): Promise<RestoreRecovery> {
+  const attempt = await tryRestoreLock(() => recoverInterruptedRestoreUnderLock(input));
+  if (!attempt.acquired) return 'none';
+  return attempt.value;
+}
+
+async function recoverInterruptedRestoreUnderLock(input?: {
   storage?: KeyValueStore | null;
   journal?: RestoreJournalStore;
 }): Promise<RestoreRecovery> {

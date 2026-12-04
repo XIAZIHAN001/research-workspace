@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { migrateStoredPayload, serializeProjects } from './migrate';
 import { parseLegacyState, parseProjectsState, type LegacyProjectsState } from './parse';
 
 type Raw = Record<string, unknown>;
@@ -643,5 +644,92 @@ describe('parseProjectsState: PDF binding and reading position', () => {
   ])('drops a reading position with $label', ({ reading }) => {
     const parsed = parseProjectsState(stateWithPaperFields({ reading }));
     expect(parsed?.papers['core-a']).not.toHaveProperty('reading');
+  });
+});
+
+describe('parseProjectsState: reproduction plan persistence', () => {
+  const HASH = 'a'.repeat(64);
+
+  const REPRO_STEPS: [Raw, Raw] = [
+    {
+      id: 'rs1',
+      title: '准备环境',
+      detail: '安装 PyTorch 与依赖',
+      kind: 'environment',
+      pitfalls: ['版本冲突'],
+      done: true,
+    },
+    {
+      id: 'rs2',
+      title: '运行训练',
+      detail: 'python train.py --config config.yaml',
+      kind: 'experiment',
+      pitfalls: [],
+      done: false,
+    },
+  ];
+
+  const REPRO: Raw = {
+    environment: {
+      language: 'Python 3.10',
+      framework: 'PyTorch 2.1',
+      requirements: ['cuda 12.1', 'flash-attn'],
+      code: 'https://github.com/example/repo',
+    },
+    steps: REPRO_STEPS,
+    pitfalls: ['显存不足'],
+    pdfSha256: HASH,
+    provider: 'mock',
+    providerLabel: '本地模拟',
+    model: 'mock-1',
+    online: false,
+    createdAt: 9,
+  };
+
+  function stateWithReproduction(reproduction: unknown): Raw {
+    const papers = { 'core-a': rawPaper('core-a', { reproduction }) };
+    return rawState([rawProject('a')], papers, 'a');
+  }
+
+  it('keeps a well-formed plan instead of losing it on reload', () => {
+    const parsed = parseProjectsState(stateWithReproduction(REPRO));
+    expect(parsed?.papers['core-a']?.reproduction).toStrictEqual(REPRO);
+  });
+
+  it('survives the persisted envelope round-trip, as a backup restore would need', () => {
+    const parsed = parseProjectsState(stateWithReproduction(REPRO));
+    expect(parsed).not.toBeNull();
+    const stored = migrateStoredPayload(serializeProjects(parsed!));
+    expect(stored.ok).toBe(true);
+    if (!stored.ok) return;
+    expect(stored.state.papers['core-a']?.reproduction).toStrictEqual(REPRO);
+  });
+
+  it.each([
+    { label: 'no steps at all', steps: [] },
+    { label: 'steps that are not objects', steps: ['准备环境'] },
+    { label: 'steps without an id', steps: [{ ...REPRO_STEPS[0], id: undefined }] },
+    { label: 'steps without done', steps: [{ ...REPRO_STEPS[0], done: undefined }] },
+    { label: 'a plan that is a string', reproduction: undefined },
+  ])('drops a plan with $label rather than failing the payload', ({ steps, reproduction }) => {
+    const value = reproduction === undefined ? 'a plan' : { ...REPRO, steps };
+    const parsed = parseProjectsState(stateWithReproduction(value));
+    expect(parsed).not.toBeNull();
+    expect(parsed?.papers['core-a']).not.toHaveProperty('reproduction');
+  });
+
+  it('drops malformed steps but keeps the readable ones', () => {
+    const value = {
+      ...REPRO,
+      steps: [
+        REPRO_STEPS[0],
+        { id: '', title: 'no id', detail: 'x', done: false },
+        { id: 'rs9', title: 'no done flag', detail: 'x' },
+      ],
+    };
+    const parsed = parseProjectsState(stateWithReproduction(value));
+    expect(parsed?.papers['core-a']?.reproduction?.steps.map((step) => step.id)).toStrictEqual([
+      'rs1',
+    ]);
   });
 });

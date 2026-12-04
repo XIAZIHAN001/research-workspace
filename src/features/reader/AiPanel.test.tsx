@@ -73,7 +73,9 @@ function session(overrides: Partial<AiTurn> = {}, mode: AiTurn['mode'] = 'explai
   });
   return {
     source,
-    turns: [{ mode, question: '', request, answer: answer({ mode }), failure: null, ...overrides }],
+    turns: [
+      { id: 1, mode, question: '', request, answer: answer({ mode }), failure: null, ...overrides },
+    ],
   };
 }
 

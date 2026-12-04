@@ -129,7 +129,14 @@ import {
 import { briefOutlineMap } from './knowledgeBrief';
 import { useReaderZoomKeys } from './useReaderZoomKeys';
 import { useReadingHistory } from './useReadingHistory';
-import { useAiReading, type AiClient, type AiSource, type AiTurn } from './useAiReading';
+import {
+  DEFAULT_AI_CLIENT,
+  useAiReading,
+  type AiClient,
+  type AiSource,
+  type AiTurn,
+} from './useAiReading';
+import { applyByokToHealth } from '../../services/ai/byok';
 import type { PaperModeController } from './usePaperMode';
 
 /** How long the reading column must hold still before a new fit-width scale is computed. */
@@ -305,7 +312,7 @@ export function ReaderView({
   onSaveReproduction,
   onClearReproduction,
   onAddCitedWork,
-  aiClient,
+  aiClient: aiClientProp,
   theme,
   layoutPreset = 'balanced',
   paperMode: paperModeProp,
@@ -518,7 +525,15 @@ export function ReaderView({
   const [spotlight, setSpotlight] = useState<{ page: number; rects: NormalizedRect[] } | null>(
     null,
   );
-  const [health, setHealth] = useState<AiHealth | null>(null);
+  const [rawHealth, setRawHealth] = useState<AiHealth | null>(null);
+  // 公开网页的 BYOK 模式下，请求实际带着访客自己的 Key 走在线模型，而服务健康报告
+  // 只描述服务器默认的离线模拟。所有费用提示、在线确认与缓存键都必须基于「这次请求
+  // 真正会用的配置」，所以这里统一叠加 BYOK 身份：配置一变，instanceId 变，所有
+  // 授权与缓存随之失效，重新走一遍确认。
+  const health = useMemo(() => applyByokToHealth(rawHealth), [rawHealth]);
+  // An injected client (tests, browser checks) wins; otherwise every feature —提问、摘要、
+  // 知识背景、核心引用、复现助手——统一走默认的本地 AI 服务，而不是各自静默停用。
+  const aiClient = aiClientProp ?? DEFAULT_AI_CLIENT;
   const ai = useAiReading(aiClient);
   const [summaryBusy, setSummaryBusy] = useState(false);
   const [summaryNotice, setSummaryNotice] = useState<string | null>(null);
@@ -1462,7 +1477,7 @@ export function ReaderView({
    * a card keeps saying which model wrote it, forever, even after that model is long gone.
    */
   const generateSummary = async (): Promise<void> => {
-    if (aiClient === undefined || summaryBusy || onSaveSummary === undefined) return;
+    if (summaryBusy || onSaveSummary === undefined) return;
     setSummaryNotice(null);
     if (documentText.pages.length === 0) {
       setSummaryNotice('论文文字还没有提取好，稍等一下再试。');
@@ -1634,7 +1649,7 @@ export function ReaderView({
         }, 1500);
         return;
       }
-      setHealth(found);
+      setRawHealth(found);
     };
     void load();
     return () => {
@@ -1647,7 +1662,7 @@ export function ReaderView({
   // describes the service the panels will talk to, so drop it and let the effect above refetch.
   useEffect(() => {
     const refresh = (): void => {
-      setHealth(null);
+      setRawHealth(null);
     };
     window.addEventListener(AI_MODE_EVENT, refresh);
     return () => {

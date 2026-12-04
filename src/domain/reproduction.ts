@@ -87,31 +87,37 @@ export function makeStepId(index: number): string {
 }
 
 /**
- * 生成复现计划的任务提示：一次请求生成整份计划，JSON 是唯一契约。
+ * 生成复现计划的任务提示。
  *
- * 与引用精要同一铁律：论文没给的信息必须标注「论文未给出」，禁止编造具体数值、
- * 版本号或仓库链接——复现计划的每一个数字读者都会照着敲。
+ * 输出契约与服务端系统提示（`server/prompt.mjs` 的 ANSWER_CONTRACT）对齐，而不是对抗它：
+ * 服务端要求「正文不出现裸 JSON、末尾是引用块」，所以计划放在一个 ```json 围栏代码块里，
+ * 而不是要求整条回答只有一个裸 JSON 对象——两种指令打架时模型输出就会变形，两种解析器
+ * 都会失败。与引用精要同一铁律：论文没给的信息必须标注「论文未给出」，禁止编造具体
+ * 数值、版本号或仓库链接——复现计划的每一个数字读者都会照着敲。
  */
 export function reproductionPrompt(currentTitle: string, pageCount: number): string {
   return [
     `下面是论文《${currentTitle}》的 ${String(pageCount)} 页全文提取文本（含参考文献）。`,
-    '请为这篇论文产出一份「复现计划」，严格输出一个 JSON 对象，不要输出任何其它文字：',
+    '请为这篇论文产出一份「复现计划」，按以下输出格式作答：',
     '',
+    '1. 回答正文的第一部分：一个 ```json 围栏代码块，围栏内是且仅是一个 JSON 对象，结构为：',
     '{',
     '  "environment": { "language": "…", "framework": "…", "requirements": ["…"], "code": "…" },',
     '  "steps": [ { "title": "…", "kind": "implementation", "detail": "…", "pitfalls": ["…"] } ],',
     '  "pitfalls": ["…"]',
     '}',
+    '2. 围栏代码块之后不要再写任何说明文字。',
+    `3. 最后一行按常规约定输出 ${'<<<CITATIONS>>>'} 引用块（没有可引用的原文时 groundedInText 为 false、citations 为空数组）。`,
     '',
     '字段规则：',
     `- steps 是按复现顺序排列的步骤，6–12 条：环境准备(environment) → 数据准备(data) → 方法实现(implementation) → 实验运行(experiment) → 结果对比(evaluation)，缺哪类就跳过，不要凑数；`,
-    '- 每条 step 的 detail 用 2–5 句写清「做什么、怎么做」：凡论文里给出的关键超参数值、公式、伪代码要点、命令，必须照论文原样写进去；',
+    '- 每条 step 的 title 是一眼能看懂的步骤名（不超过 80 字），detail 用 2–5 句写清「做什么、怎么做」：凡论文里给出的关键超参数值、公式、伪代码要点、命令，必须照论文原样写进去；',
     '- 每条 step 的 pitfalls 是「这一步最可能踩的坑」，0–3 条，写具体的原因与规避办法，不写空话；',
     '- environment 里只写论文正文/附录/参考文献中确实给出的信息：代码仓库链接(code)论文没给就省略该字段，禁止编造 URL 或版本号；',
     '- 顶层 pitfalls 是全局坑预警（3–8 条）：复现环境、数值一致性、隐藏假设、常见失败点等；',
     '- 论文没有给出的任何信息，写「论文未给出，需要自行确定」并说明查证方向，禁止编造。',
     '',
-    '只输出 JSON，字段值使用简体中文（术语保留英文原词）。',
+    'JSON 字段值使用简体中文（术语保留英文原词）。',
   ].join('\n');
 }
 
@@ -166,12 +172,35 @@ function boundedString(value: unknown, max: number): string | null {
     : null;
 }
 
-function boundedList(value: unknown, maxItems: number, maxChars: number): string[] {
+/**
+ * A field that is only ellipsis, dots or punctuation is the prompt's own example echoed back,
+ * not content. Accepting it once produced a "valid" plan made of `…` — so such entries are
+ * rejected exactly like missing fields.
+ */
+function isPlaceholder(value: string): boolean {
+  return value.replace(/[\s.…。．·*_—–-]+/gu, '') === '';
+}
+
+/** A non-empty, bounded, non-placeholder string, or null. */
+function meaningfulString(value: unknown, max: number): string | null {
+  const text = boundedString(value, max);
+  if (text === null || isPlaceholder(text)) return null;
+  return text;
+}
+
+function boundedList(
+  value: unknown,
+  maxItems: number,
+  maxChars: number,
+  rejectPlaceholders = false,
+): string[] {
   if (!Array.isArray(value)) return [];
   const out: string[] = [];
   for (const entry of value) {
     const item = boundedString(entry, maxChars);
-    if (item !== null && !out.includes(item)) out.push(item);
+    if (item === null) continue;
+    if (rejectPlaceholders && isPlaceholder(item)) continue;
+    if (!out.includes(item)) out.push(item);
     if (out.length >= maxItems) break;
   }
   return out;
@@ -196,13 +225,18 @@ export function parseReproductionAnswer(answer: string): {
       ? (object.environment as Record<string, unknown>)
       : {};
   const environment: ReproductionEnvironment = {
-    requirements: boundedList(rawEnvironment.requirements, MAX_REPRODUCTION_REQUIREMENTS, 200),
+    requirements: boundedList(
+      rawEnvironment.requirements,
+      MAX_REPRODUCTION_REQUIREMENTS,
+      200,
+      true,
+    ),
   };
-  const language = boundedString(rawEnvironment.language, 160);
+  const language = meaningfulString(rawEnvironment.language, 160);
   if (language !== null) environment.language = language;
-  const framework = boundedString(rawEnvironment.framework, 160);
+  const framework = meaningfulString(rawEnvironment.framework, 160);
   if (framework !== null) environment.framework = framework;
-  const code = boundedString(rawEnvironment.code, 300);
+  const code = meaningfulString(rawEnvironment.code, 300);
   if (code !== null) environment.code = code;
 
   const rawSteps = Array.isArray(object.steps) ? object.steps : [];
@@ -210,8 +244,8 @@ export function parseReproductionAnswer(answer: string): {
   for (const entry of rawSteps) {
     if (typeof entry !== 'object' || entry === null) continue;
     const record = entry as Record<string, unknown>;
-    const title = boundedString(record.title, 80);
-    const detail = boundedString(record.detail, MAX_REPRODUCTION_FIELD_CHARS);
+    const title = meaningfulString(record.title, 80);
+    const detail = meaningfulString(record.detail, MAX_REPRODUCTION_FIELD_CHARS);
     if (title === null || detail === null) continue;
     const kind = isReproductionStepKind(record.kind) ? record.kind : 'other';
     steps.push({
@@ -219,13 +253,13 @@ export function parseReproductionAnswer(answer: string): {
       title,
       detail,
       kind,
-      pitfalls: boundedList(record.pitfalls, MAX_STEP_PITFALLS, 300),
+      pitfalls: boundedList(record.pitfalls, MAX_STEP_PITFALLS, 300, true),
       done: false,
     });
     if (steps.length >= MAX_REPRODUCTION_STEPS) break;
   }
 
-  const pitfalls = boundedList(object.pitfalls, MAX_REPRODUCTION_PITFALLS, 400);
+  const pitfalls = boundedList(object.pitfalls, MAX_REPRODUCTION_PITFALLS, 400, true);
   if (steps.length === 0) return null;
   return { environment, steps, pitfalls };
 }

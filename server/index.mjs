@@ -11,7 +11,7 @@
  * - the response is JSON, and nothing in it is ever served as HTML.
  */
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { DEFAULT_BUDGET, LIMITS } from './config.mjs';
 import { verifyAnswer } from './citations.mjs';
@@ -30,6 +30,7 @@ import { ProviderError } from './errors.mjs';
 import {
   BodyTooLarge,
   ConcurrencyGate,
+  PerCallerRateLimits,
   RateLimiter,
   checkHost,
   checkMethod,
@@ -91,13 +92,38 @@ export function createAiHandler({
   originGuard = (origin, _host, allowed) => checkOrigin(origin, allowed),
   // Injectable so tests can watch the per-request provider BYOK builds.
   createProviderImpl = createProvider,
+  /** Injectable so tests can raise the per-caller wall without touching the shared constants. */
+  limits = LIMITS,
 }) {
   const chosen = provider ?? createProvider(config);
   // A provider may state that it cannot reach a network even when it is not the mock (the
   // Phase 8.2 replay provider does exactly that). An absent field keeps the old rule.
   const online = chosen.online ?? chosen.name !== 'mock';
-  const limiter = new RateLimiter(LIMITS.requestsPerMinute);
-  const gate = new ConcurrencyGate(LIMITS.concurrentRequests);
+  const limiter = new RateLimiter(limits.requestsPerMinute);
+  const gate = new ConcurrencyGate(limits.concurrentRequests);
+  const callerLimits = new PerCallerRateLimits(
+    limits.requestsPerCallerPerMinute,
+    limits.callerSlots,
+  );
+
+  /**
+   * Who is asking, in a form safe to key a limiter by. A BYOK request is its key (hashed, so
+   * the key itself never sits in memory beyond the call); any other request is its connection's
+   * remote address.
+   */
+  function callerKeyOf(request) {
+    const raw = request.headers['x-ai-key'];
+    const key = Array.isArray(raw) ? raw[0] : raw;
+    if (typeof key === 'string' && key.trim() !== '') {
+      return `k:${createHash('sha256').update(key.trim()).digest('hex')}`;
+    }
+    return `r:${request.socket?.remoteAddress ?? 'unknown'}`;
+  }
+
+  /** The per-caller wall, applied before anything else can cost money. */
+  function callerAllowed(request) {
+    return callerLimits.take(callerKeyOf(request)).ok;
+  }
 
   /**
    * Resolves the provider for one model call: the server-configured one, or — only when BYOK is
@@ -169,16 +195,22 @@ export function createAiHandler({
    * The reservation is what makes concurrent requests safe: four requests that each fit the
    * remaining budget individually must not all pass and then collectively overspend. It is
    * released when the call fails and settled with the reported usage when it succeeds.
+   *
+   * `paid` is whether *this call* reaches a paid service — the server-configured provider when
+   * it is online, or a BYOK request's own provider. A BYOK call spends the visitor's money, but
+   * it still runs on this process and against this shared budget, so a visitor's session is
+   * bounded by the same caps as the deployer's own; without that, the process is a free
+   * forwarding relay for whoever keeps calling.
    */
-  function reserveBudget({ contextChars, maxTokens }) {
+  function reserveBudget({ contextChars, maxTokens, paid }) {
     const bound = estimatePromptTokens(contextChars) + maxTokens;
-    if (online && usage.requests >= budget.requests) {
+    if (paid && usage.requests >= budget.requests) {
       return {
         ok: false,
         message: `本次会话的在线请求次数已达上限（${String(usage.requests)}/${String(budget.requests)}）。可以在桌面「AI 设置」里调整上限，或重启 AI 服务开始新的会话。`,
       };
     }
-    if (online && usedTokens() + reservedTokens + bound > budget.tokensPerSession) {
+    if (paid && usedTokens() + reservedTokens + bound > budget.tokensPerSession) {
       return {
         ok: false,
         message: `本次会话的在线 token 预算不足：已用 ${String(usedTokens())}，本次最多还需 ${String(bound)}，上限 ${String(budget.tokensPerSession)}。可以在桌面「AI 设置」里调整上限，或重启 AI 服务开始新的会话。`,
@@ -304,6 +336,14 @@ export function createAiHandler({
       log.request({ method: 'POST', path: url.pathname, status: 429, ms: Date.now() - started });
       return;
     }
+    if (!callerAllowed(request)) {
+      sendJson(response, 429, {
+        error: 'rate-limit',
+        message: '这个调用方一分钟内的请求次数已达上限，请稍后再试。',
+      });
+      log.request({ method: 'POST', path: url.pathname, status: 429, ms: Date.now() - started });
+      return;
+    }
     if (!gate.tryEnter()) {
       sendJson(response, 429, { error: 'busy', message: '同时进行的模型请求太多，请稍后再试。' });
       log.request({ method: 'POST', path: url.pathname, status: 429, ms: Date.now() - started });
@@ -319,7 +359,7 @@ export function createAiHandler({
     try {
       let body;
       try {
-        body = await readJsonBody(request, LIMITS.bodyBytes);
+        body = await readJsonBody(request, limits.bodyBytes);
       } catch (error) {
         // A body over the cap is a 413; a body that is not JSON is the caller's mistake (400).
         const tooLarge = error instanceof BodyTooLarge;
@@ -361,6 +401,7 @@ export function createAiHandler({
       const reservation = reserveBudget({
         contextChars: charCount(system, messages),
         maxTokens,
+        paid: callOnline,
       });
       if (!reservation.ok) {
         sendJson(response, 429, { error: 'budget-exceeded', message: reservation.message });
@@ -490,6 +531,14 @@ export function createAiHandler({
       log.request({ method: 'POST', path: url.pathname, status: 429, ms: Date.now() - started });
       return;
     }
+    if (!callerAllowed(request)) {
+      sendJson(response, 429, {
+        error: 'rate-limit',
+        message: '这个调用方一分钟内的请求次数已达上限，请稍后再试。',
+      });
+      log.request({ method: 'POST', path: url.pathname, status: 429, ms: Date.now() - started });
+      return;
+    }
     if (!gate.tryEnter()) {
       sendJson(response, 429, { error: 'busy', message: '同时进行的模型请求太多，请稍后再试。' });
       log.request({ method: 'POST', path: url.pathname, status: 429, ms: Date.now() - started });
@@ -504,7 +553,7 @@ export function createAiHandler({
     try {
       let body;
       try {
-        body = await readJsonBody(request, LIMITS.bodyBytes);
+        body = await readJsonBody(request, limits.bodyBytes);
       } catch (error) {
         const tooLarge = error instanceof BodyTooLarge;
         const status = tooLarge ? 413 : 400;
@@ -540,6 +589,7 @@ export function createAiHandler({
       const reservation = reserveBudget({
         contextChars: charCount(system, messages),
         maxTokens,
+        paid: callOnline,
       });
       if (!reservation.ok) {
         sendJson(response, 429, { error: 'budget-exceeded', message: reservation.message });
@@ -648,6 +698,14 @@ export function createAiHandler({
       log.request({ method: 'POST', path: url.pathname, status: 429, ms: Date.now() - started });
       return;
     }
+    if (!callerAllowed(request)) {
+      sendJson(response, 429, {
+        error: 'rate-limit',
+        message: '这个调用方一分钟内的请求次数已达上限，请稍后再试。',
+      });
+      log.request({ method: 'POST', path: url.pathname, status: 429, ms: Date.now() - started });
+      return;
+    }
     if (!gate.tryEnter()) {
       sendJson(response, 429, { error: 'busy', message: '同时进行的模型请求太多，请稍后再试。' });
       log.request({ method: 'POST', path: url.pathname, status: 429, ms: Date.now() - started });
@@ -662,7 +720,7 @@ export function createAiHandler({
     try {
       let body;
       try {
-        body = await readJsonBody(request, LIMITS.bodyBytes);
+        body = await readJsonBody(request, limits.bodyBytes);
       } catch (error) {
         const tooLarge = error instanceof BodyTooLarge;
         const status = tooLarge ? 413 : 400;
@@ -698,6 +756,7 @@ export function createAiHandler({
       const reservation = reserveBudget({
         contextChars: charCount(system, messages),
         maxTokens,
+        paid: callOnline,
       });
       if (!reservation.ok) {
         sendJson(response, 429, { error: 'budget-exceeded', message: reservation.message });

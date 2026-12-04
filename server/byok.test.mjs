@@ -224,4 +224,60 @@ describe('serve-app: BYOK', () => {
     expect(body.byok).toBe(true);
     expect(body.provider).toBe('mock');
   });
+
+  it('pins the base URL to the provider preset and refuses any other host with 400', async () => {
+    const created = [];
+    const { base } = await webApp({ created, env: { AI_BYOK: '1' } });
+    for (const evil of ['https://evil.example/v1', 'http://127.0.0.1:9000']) {
+      const response = await postJson(`${base}`, '/api/ai/ask', validAsk(), {
+        ...HEADERS,
+        'x-ai-base-url': evil,
+      });
+      expect(response.status).toBe(400);
+      const body = await response.json();
+      expect(body.error).toBe('bad-byok');
+    }
+    expect(created).toHaveLength(0);
+  });
+
+  it('refuses the custom provider entirely while the base URL is locked', async () => {
+    const created = [];
+    const { base } = await webApp({ created, env: { AI_BYOK: '1' } });
+    const response = await postJson(`${base}`, '/api/ai/ask', validAsk(), {
+      'x-ai-key': HEADERS['x-ai-key'],
+      'x-ai-provider': 'custom',
+      'x-ai-base-url': 'https://relay.visitor.example/v1',
+      'x-ai-model': 'whatever',
+    });
+    expect(response.status).toBe(400);
+    expect(created).toHaveLength(0);
+  });
+
+  it('keeps anonymous requests on the offline mock even when the deployer configured a paid key', async () => {
+    const { base } = await webApp({
+      env: {
+        AI_BYOK: '1',
+        AI_PROVIDER: 'deepseek',
+        AI_API_KEY: 'sk-deployer-key-000000',
+      },
+    });
+    const response = await postJson(`${base}`, '/api/ai/ask', validAsk());
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.provider).toBe('mock');
+    expect(body.online).toBe(false);
+  });
+
+  it('caps one BYOK caller per minute even though the process-wide limit is higher', async () => {
+    const created = [];
+    const { base, app } = await webApp({ created, env: { AI_BYOK: '1' } });
+    expect(app.config.budget.requests).toBeGreaterThan(10);
+    const statuses = [];
+    for (let index = 0; index < 12; index += 1) {
+      const response = await postJson(`${base}`, '/api/ai/ask', validAsk(), HEADERS);
+      statuses.push(response.status);
+    }
+    expect(statuses.filter((status) => status === 429).length).toBeGreaterThan(0);
+    expect(statuses.filter((status) => status === 200).length).toBeGreaterThan(0);
+  });
 });

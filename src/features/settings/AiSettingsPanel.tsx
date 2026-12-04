@@ -352,19 +352,32 @@ function ByokForm() {
       setNote({ kind: 'error', text: 'API 地址、模型名称和 Key 都需要填写。' });
       return;
     }
-    saveByok(config);
+    if (saveByok(config)) {
+      setNote({
+        kind: 'success',
+        text: '已保存：之后的提问与摘要将使用你自己的 Key。Key 只保存在本浏览器会话中，关闭标签页后需要重新填写。',
+      });
+    } else {
+      setNote({
+        kind: 'warning',
+        text: '提供方与地址已记录，但 Key 未能写入本浏览器的会话存储，自动附带已停用；请换一个浏览器环境重试。',
+      });
+    }
     setActive(isByokActive(config));
     setApiKey('');
-    setNote({
-      kind: 'success',
-      text: '已保存：之后的提问与摘要将使用你自己的 Key（仅保存在本浏览器）。',
-    });
   }
 
   function remove() {
-    clearByok();
+    const cleared = clearByok();
     setActive(false);
-    setNote({ kind: 'success', text: '已清除：恢复使用服务器的离线模拟。' });
+    if (cleared) {
+      setNote({ kind: 'success', text: '已清除：恢复使用服务器的离线模拟。' });
+    } else {
+      setNote({
+        kind: 'error',
+        text: '清除没有完全成功，请关闭本标签页以确保 Key 被丢弃。',
+      });
+    }
   }
 
   return (

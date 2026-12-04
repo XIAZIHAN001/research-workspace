@@ -61,6 +61,42 @@ function incompleteMessage(reason, finishReason) {
   return '模型服务中断了这次生成，回答可能不完整。';
 }
 
+/** A bounded `response.json()`: reads at most `maxBytes` of body, then gives up. */
+async function readBoundedBody(response, maxBytes) {
+  const declared = Number(response.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    throw new Error(`response body exceeds ${String(maxBytes)} bytes`);
+  }
+  const reader = response.body?.getReader();
+  if (reader === undefined) {
+    // No stream to bound (an injected fetch in tests); fall back to reading it whole.
+    const text = await response.text();
+    if (text.length > maxBytes) throw new Error(`response body exceeds ${String(maxBytes)} bytes`);
+    return text;
+  }
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      throw new Error(`response body exceeds ${String(maxBytes)} bytes`);
+    }
+    chunks.push(value);
+  }
+  const parts = [];
+  let offset = 0;
+  for (const chunk of chunks) {
+    parts.push(new TextDecoder('utf-8').decode(chunk, { stream: true }));
+    offset += chunk.byteLength;
+  }
+  parts.push(new TextDecoder('utf-8').decode());
+  void offset;
+  return parts.join('');
+}
+
 export function createChatCompletionsProvider({
   id,
   label,
@@ -84,6 +120,8 @@ export function createChatCompletionsProvider({
   reasoningTiers,
   timeoutMs = 60_000,
   fetchImpl = fetch,
+  /** Upper bound on the upstream response body, so a hostile endpoint cannot exhaust memory. */
+  maxResponseBytes = 32 * 1024 * 1024,
 }) {
   if (typeof apiKey !== 'string' || apiKey === '') {
     throw new ProviderError('config', `${label} 需要 API Key，但还没有配置。`);
@@ -143,6 +181,10 @@ export function createChatCompletionsProvider({
             ...(dialectBody === null ? {} : dialectBody({ reasoningEffort })),
           }),
           signal: controller.signal,
+          // A redirect would carry the Authorization header to whatever host the redirect
+          // names. Every endpoint here is the one configured endpoint; there is nothing to
+          // follow, so a redirect is an error rather than a detour.
+          redirect: 'error',
         });
       } catch (error) {
         // The message of a fetch failure can contain the URL. Only the category is kept.
@@ -152,14 +194,28 @@ export function createChatCompletionsProvider({
         }
         if (signal?.aborted === true) throw new ProviderError('network', '请求已取消。');
         throw new ProviderError('network', '连接不上模型服务，请检查网络或代理设置。');
+      }
+
+      // The deadline and the caller's cancellation keep covering the body read: a stalled or
+      // endless upstream must not hold a concurrency slot open forever. The cleanup runs once
+      // the body has been consumed (or failed), not when the headers arrive.
+      let raw;
+      try {
+        raw = await readBoundedBody(response, maxResponseBytes);
+      } catch (error) {
+        if (timedOut) {
+          throw new ProviderError('timeout', `模型在 ${String(timeoutMs)} 毫秒内没有返回。`);
+        }
+        if (signal?.aborted === true) throw new ProviderError('network', '请求已取消。');
+        void error;
+        throw new ProviderError('upstream', '读取模型服务的响应失败。');
       } finally {
         clearTimeout(timer);
         signal?.removeEventListener('abort', relay);
       }
 
       if (!response.ok) {
-        // The body is read and discarded: it may quote the prompt back, and it is not needed.
-        await response.arrayBuffer().catch(() => undefined);
+        // The body was read only to bound it; it may quote the prompt back, and it is not kept.
         const category = categoryForStatus(response.status);
         const wording = {
           auth: '模型服务拒绝了这次请求（凭据无效或没有权限）。',
@@ -176,7 +232,7 @@ export function createChatCompletionsProvider({
 
       let payload;
       try {
-        payload = await response.json();
+        payload = JSON.parse(raw);
       } catch {
         throw new ProviderError('upstream', '模型服务返回的不是 JSON。');
       }

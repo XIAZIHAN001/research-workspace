@@ -12,6 +12,7 @@ import {
   PROVIDER_NAMES,
   REASONING_EFFORTS,
   isAllowedBaseUrl,
+  isByokBaseUrlLocked,
   isValidModelName,
 } from './config.mjs';
 
@@ -148,6 +149,17 @@ export function parseByokHeaders(headers, config) {
       message: 'API 地址必须是 https，或者本机（127.0.0.1 / localhost）的 http 地址。',
     };
   }
+  // A locked (public) deployment pins the endpoint to the provider's own published one: a
+  // visitor-chosen host would let the server be driven at arbitrary addresses — an SSRF —
+  // regardless of whose key pays for it. Providers without a preset (`custom`) have nothing to
+  // pin, so a locked deployment refuses them outright.
+  if (config.byokLockBaseUrl === true && isByokBaseUrlLocked(provider, baseUrl)) {
+    return {
+      ok: false,
+      status: 400,
+      message: `当前部署把每个提供方的 API 地址固定为官方端点：x-ai-base-url 必须与 ${provider} 的官方端点一致，未提供固定端点的提供方不可用。`,
+    };
+  }
   if (!isValidModelName(model)) {
     return { ok: false, status: 400, message: '模型名称不合法，最长 128 个字符。' };
   }
@@ -255,6 +267,38 @@ export class RateLimiter {
     }
     this.#hits.push(now);
     return { ok: true };
+  }
+}
+
+/**
+ * A rate limiter per caller, inside the process-wide one.
+ *
+ * The caller key is provided by the handler (a hashed BYOK key, or the remote address). Slots
+ * are bounded: once the map is full a brand-new caller is simply not tracked individually and
+ * still hits the process-wide limiter, so the map itself cannot grow without bound.
+ */
+export class PerCallerRateLimits {
+  #callers = new Map();
+
+  constructor(perMinute, maxCallers) {
+    this.perMinute = perMinute;
+    this.maxCallers = maxCallers;
+  }
+
+  take(callerKey, now = Date.now()) {
+    let limiter = this.#callers.get(callerKey);
+    if (limiter === undefined) {
+      if (this.#callers.size >= this.maxCallers) return { ok: true };
+      limiter = new RateLimiter(this.perMinute);
+      this.#callers.set(callerKey, limiter);
+    }
+    const outcome = limiter.take(now);
+    if (outcome.ok) {
+      // Re-inserting makes the map behave like a least-recently-used list without a list.
+      this.#callers.delete(callerKey);
+      this.#callers.set(callerKey, limiter);
+    }
+    return outcome;
   }
 }
 

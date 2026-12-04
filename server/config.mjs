@@ -36,6 +36,35 @@ export const PROVIDER_NAMES = [
   'custom',
 ];
 
+/**
+ * Each provider's own published endpoint, kept in step with the presets the web front end
+ * offers (src/services/ai/byok.ts). A public deployment serves strangers, so the endpoint a
+ * BYOK request may name is not a free choice: pointing the server at an arbitrary host is a
+ * server-side request forgery, whatever the caller's intent. `custom` has no preset — a locked
+ * deployment refuses it, because "any https URL the visitor types" is exactly the hole.
+ */
+export const PROVIDER_PRESETS = {
+  deepseek: 'https://api.deepseek.com',
+  openai: 'https://api.openai.com/v1',
+  moonshot: 'https://api.moonshot.cn/v1',
+  zhipu: 'https://open.bigmodel.cn/api/paas/v4',
+  dashscope: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+};
+
+/**
+ * True when BYOK base URLs are pinned to the provider's preset endpoint — or when the provider
+ * has no preset at all (`custom`), because "any https URL the visitor types" is exactly the
+ * hole a locked deployment exists to close.
+ *
+ * Default on: the public web app turns it on in `serve-app.mjs`, and a self-hosted deployment
+ * that deliberately wants free-form endpoints (AI_BYOK_LOCK_BASE_URL=0) can say so explicitly.
+ */
+export function isByokBaseUrlLocked(provider, baseUrl) {
+  const preset = PROVIDER_PRESETS[provider];
+  if (preset === undefined) return true;
+  return baseUrl.replace(/\/+$/, '') !== preset;
+}
+
 /** Endpoints that exist. Everything else is a 404, so this cannot act as a general proxy. */
 export const ROUTES = {
   health: '/api/ai/health',
@@ -137,6 +166,14 @@ export const LIMITS = {
   /** Requests allowed per minute, per process. A runaway loop costs money; this caps it. */
   requestsPerMinute: 30,
   concurrentRequests: 4,
+  /**
+   * Per-caller request ceiling, inside the process-wide one. A caller is its BYOK key (hashed)
+   * or, absent one, its connection's remote address — so one visitor looping cannot consume the
+   * whole per-minute budget for everyone else.
+   */
+  requestsPerCallerPerMinute: 10,
+  /** Distinct callers tracked at once; further callers share the process-wide limiter only. */
+  callerSlots: 256,
   /**
    * Knowledge analysis is stricter than a question on purpose: it may look at several pages of
    * the same paper, so the page count, passage count and total characters are bounded together.
@@ -251,6 +288,12 @@ export function readConfig(
      * using the server-configured provider (the offline mock on a public demo).
      */
     byok: env.AI_BYOK === '1',
+    /**
+     * True (default) pins a BYOK request's base URL to the provider's preset endpoint, so a
+     * public deployment cannot be turned into a request relay against arbitrary hosts. Only a
+     * deliberate AI_BYOK_LOCK_BASE_URL=0 relaxes it, for a private deployment that knows why.
+     */
+    byokLockBaseUrl: env.AI_BYOK_LOCK_BASE_URL !== '0',
     /**
      * The desktop shell's per-launch credential.
      *

@@ -1,8 +1,12 @@
+import { PROJECTS_STORAGE_KEY } from '../app/config';
+import { readStoredRev, serializeProjects } from '../domain/migrate';
 import { projectsReducer, type ProjectsAction, type ProjectsState } from '../domain/projectsState';
 import {
   defaultStore,
+  loadProjects,
   loadProjectsWithReport,
-  saveProjects,
+  readItem,
+  writeItem,
   type KeyValueStore,
   type LoadIssue,
 } from './storage';
@@ -32,12 +36,30 @@ export function createProjectsStore(storage: KeyValueStore | null = defaultStore
   // destroy data the user may still recover, so persistence is off until a reload clears
   // the condition (for example after freeing storage space).
   const writesBlocked = loaded.recoveryCopy === 'failed';
+
+  /**
+   * The persistence revision this session believes is on disk.
+   *
+   * Every write stores `rev` in the envelope and advances it. Before writing, the stored
+   * revision is compared against this one: a mismatch means another tab (or a restore) changed
+   * storage underneath us, and writing our whole snapshot back would silently erase their work
+   * — the classic two-tab lost update. Instead the latest stored state is re-read and the same
+   * action is applied on top of it — an event replay, not a merge guess — and that result is
+   * what gets written. A payload without `rev` reads as 0, so data written by anything other
+   * than this compare-and-write loop is always treated as "changed underneath us".
+   */
+  let lastRev = readStoredRev(readItem(PROJECTS_STORAGE_KEY, storage) ?? '');
+
+  const listeners = new Set<() => void>();
   let snapshot: ProjectsSnapshot = {
     state: loaded.state,
     persisted: loaded.persisted,
     issue: loaded.issue,
   };
-  const listeners = new Set<() => void>();
+
+  /** Writes `state` at `rev + 1`; returns false when the write did not land. */
+  const writeNext = (state: ProjectsState, rev: number): boolean =>
+    writeItem(PROJECTS_STORAGE_KEY, serializeProjects(state, rev + 1), storage);
 
   return {
     subscribe: (listener) => {
@@ -50,11 +72,37 @@ export function createProjectsStore(storage: KeyValueStore | null = defaultStore
     dispatch: (action) => {
       const state = projectsReducer(snapshot.state, action);
       if (state === snapshot.state) return;
-      snapshot = {
-        state,
-        persisted: writesBlocked ? false : saveProjects(state, storage),
-        issue: snapshot.issue,
-      };
+
+      let next = state;
+      let persisted = false;
+      if (writesBlocked) {
+        // The live key holds an unrecoverable original; persistence stays off.
+      } else {
+        const storedRev = readStoredRev(readItem(PROJECTS_STORAGE_KEY, storage) ?? '');
+        if (storedRev !== lastRev) {
+          // Someone else wrote since we last did: replay this action on their data.
+          const fresh = loadProjects(storage);
+          const reapplied = projectsReducer(fresh, action);
+          if (reapplied === fresh) {
+            next = fresh;
+            persisted = true;
+            lastRev = storedRev;
+          } else {
+            persisted = writeNext(reapplied, storedRev);
+            // A failed write leaves the stored revision untouched, so the next dispatch
+            // compares against what is actually on disk rather than what we hoped to write.
+            if (persisted) {
+              next = reapplied;
+              lastRev = storedRev + 1;
+            }
+          }
+        } else {
+          persisted = writeNext(state, storedRev);
+          if (persisted) lastRev = storedRev + 1;
+        }
+      }
+
+      snapshot = { state: next, persisted, issue: snapshot.issue };
       listeners.forEach((notify) => {
         notify();
       });

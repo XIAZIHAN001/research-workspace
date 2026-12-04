@@ -267,10 +267,18 @@ const MIGRATIONS: Record<number, MigrationStep> = {
   11: migrateV11ToV12,
   12: migrateV12ToV13,
 };
-/** The persisted envelope for a state: the single writer of the on-disk shape. */
-export function serializeProjects(state: ProjectsState): string {
+/**
+ * The persisted envelope for a state: the single writer of the on-disk shape.
+ *
+ * `rev` is the persistence revision written by the projects store's compare-and-write: a
+ * payload written by anything else (backups, migrations, older builds) simply omits the field,
+ * which the store reads as "revision 0, someone else has been here" — the safe direction, since
+ * it makes the next write re-read instead of overwrite.
+ */
+export function serializeProjects(state: ProjectsState, rev = 0): string {
   return JSON.stringify({
     version: SCHEMA_VERSION,
+    ...(rev > 0 ? { rev } : {}),
     projects: state.projects,
     papers: state.papers,
     annotations: state.annotations,
@@ -278,6 +286,30 @@ export function serializeProjects(state: ProjectsState): string {
     glossary: state.glossary,
     selectedId: state.selectedId,
   });
+}
+
+/**
+ * The revision a stored payload carries, or 0 for a payload written before revisions existed.
+ * Used by the store's compare-and-write; parsing here is deliberately shallow (no validation) —
+ * the caller re-reads and re-validates the full state on a conflict anyway.
+ */
+export function readStoredRev(raw: string): number {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      !Array.isArray(parsed) &&
+      typeof (parsed as { rev?: unknown }).rev === 'number' &&
+      Number.isInteger((parsed as { rev: number }).rev) &&
+      (parsed as { rev: number }).rev >= 0
+    ) {
+      return (parsed as { rev: number }).rev;
+    }
+  } catch {
+    // Unreadable payload: report 0 so a conflicted write refuses rather than overwrites.
+  }
+  return 0;
 }
 
 function describe(error: unknown): string {

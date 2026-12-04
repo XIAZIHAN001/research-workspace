@@ -433,11 +433,20 @@ function ReproductionSection({
   );
 
   if (generating) {
+    const scope =
+      progress?.pagesSent !== undefined
+        ? `已发送 ${String(progress.pagesSent)} 页全文提取文本${
+            progress.charsSent !== undefined
+              ? `（约 ${String(Math.round(progress.charsSent / 1000))}k 字）`
+              : ''
+          }`
+        : '正在打包全文';
+    const destination = online ? '由在线模型生成，可能产生费用' : '由本地模拟生成，不产生费用';
     return (
       <section className="outline-cited" aria-label="复现助手">
         {head}
         <p className="outline-note" role="status">
-          正在按全文生成复现计划：环境、步骤与坑预警…
+          正在生成复现计划：环境、步骤与坑预警…{scope}；{destination}。
         </p>
         {onCancel !== undefined && (
           <div className="outline-section-actions">

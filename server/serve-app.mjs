@@ -66,7 +66,21 @@ const STATIC_HEADERS = {
 /** Resolves a URL path to a file inside dist/, refusing anything that escapes it. */
 function safeStaticPath(distDir, urlPath) {
   const bare = urlPath.split('?')[0].split('#')[0];
-  const decoded = decodeURIComponent(bare);
+  let decoded;
+  try {
+    decoded = decodeURIComponent(bare);
+  } catch {
+    // A malformed escape sequence is a bad request, not a path to guess at.
+    return null;
+  }
+  const segments = decoded.split(/[/\\]+/);
+  // Hidden files (.env, .git/…) and any bundled server/ directory are never web content, even
+  // when a packaging mistake puts them inside dist/.
+  if (
+    segments.some((segment) => segment === '..' || segment.startsWith('.') || segment === 'server')
+  ) {
+    return null;
+  }
   const joined = normalize(join(distDir, decoded));
   if (joined !== distDir && !joined.startsWith(distDir + sep)) return null;
   return joined;
@@ -135,20 +149,25 @@ function readConfigForDeployment(env = process.env) {
       // A public demo defaults to the offline mock, and BYOK stays available.
       AI_BYOK: env.AI_BYOK ?? '1',
     },
-    { allowEphemeralPort: false },
+    {
+      allowEphemeralPort: false,
+      // The public entrypoint answers anonymous strangers, so the server's own provider is
+      // forced to the offline mock: a deployer's paid key in the environment must never end up
+      // paying for a visitor's calls. Visitors who want a real model use BYOK and pay for it
+      // with their own key.
+      forceOffline: true,
+    },
   );
 }
 
 /**
- * The front end's directory. Two layouts are supported, probed by index.html: the deployment
- * layout (dist/server/serve-app.mjs — the server lives *inside* the output dir) and the
- * development layout (dist/ beside server/). An explicit DIST_DIR always wins.
+ * The front end's directory: the built `dist/` beside this server directory, or an explicit
+ * DIST_DIR. The repo root is deliberately not a candidate — a stray index.html there once made
+ * the whole source tree the static root — and there is no fallback layout where the server code
+ * itself lives inside the served directory.
  */
 function resolveDistDir(env = process.env) {
   if (typeof env.DIST_DIR === 'string' && env.DIST_DIR !== '') return resolve(env.DIST_DIR);
-  for (const candidate of [join(HERE, '..'), join(HERE, '..', 'dist')]) {
-    if (existsSync(join(candidate, 'index.html'))) return resolve(candidate);
-  }
   return resolve(join(HERE, '..', 'dist'));
 }
 
@@ -165,7 +184,14 @@ export function createServeApp({ env = process.env, log, createProviderImpl } = 
   });
 
   const handler = (request, response) => {
-    const url = new URL(request.url ?? '/', 'http://deploy.local');
+    let url;
+    try {
+      url = new URL(request.url ?? '/', 'http://deploy.local');
+    } catch {
+      // A malformed request target is the caller's mistake; never a path to serve.
+      sendJson(response, 400, { error: 'bad-request', message: '请求地址不合法。' });
+      return;
+    }
     if (!existsSync(join(distDir, 'index.html'))) {
       // Before the front end has been built into this image, only the API exists.
       aiHandler(request, response);
@@ -184,6 +210,14 @@ export function createServeApp({ env = process.env, log, createProviderImpl } = 
 /** Starts the process directly (`node server/serve-app.mjs`). */
 function main() {
   const { handler, config, health, distDir } = createServeApp();
+  // Without a build there is no site to serve — starting would put the API alone on a public
+  // port and make the missing front end look like an outage. Refuse instead.
+  if (!existsSync(join(distDir, 'index.html'))) {
+    process.stderr.write(
+      `没有找到前端构建产物（${join(distDir, 'index.html')}）。先运行 npm run build，或用 DIST_DIR 指定构建目录，再启动。\n`,
+    );
+    process.exit(1);
+  }
   const server = createServer(handler);
   const port = config.port;
   server.listen(port, '0.0.0.0', () => {
